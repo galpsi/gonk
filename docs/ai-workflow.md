@@ -1,0 +1,15 @@
+# AI-assisted workflow
+
+gonk is built with Claude Code as a pair programmer. This document records how that works in practice: what was delegated, what was reviewed by hand, and where the AI got things wrong.
+
+## Process
+1. **Plan:** each milestone starts in plan mode. Claude proposes an approach, I review it and approve or change it before any code is written.
+2. **Issue → branch → PR:** one issue per feature. The PR description states the plan, which parts were AI-generated, and how the change was verified.
+3. **Guardrails:** `CLAUDE.md` holds the project rules (code principles, ctypes memory rules, no tests against real hardware). Ruff, strict mypy and pytest run in pre-commit and CI.
+4. **Review:** `/code-review` runs on each PR, then I review it myself before merging.
+5. **Attribution:** commits carry a `Co-Authored-By` trailer when Claude wrote code.
+
+## Log
+| Date | Milestone | Delegated to AI | Reviewed / changed by hand | AI mistakes caught |
+|---|---|---|---|---|
+| 2026-12-23 | M0 scaffold | pyproject, CI, CLAUDE.md, ADR 0001 drafts | project scope, binding choice, code principles | — |

@@ -1,0 +1,49 @@
+# gonk
+
+A terminal iPod manager for classic monochrome iPods, with foobar2000-style tag mapping.
+
+> **Status:** early development (pre-v0.1). Not yet safe for real devices.
+
+## Why
+foobar2000's iPod manager (foo_dop) let you control how each tag shows up on the iPod. For example:
+
+| iPod field | Mapping script | Result |
+|---|---|---|
+| Album | `%year%: %album%` | `1969: Abbey Road` |
+| Artist | `[%album artist%]` | groups compilations under the album artist |
+| Title | `[%track artist% - ][%title%]` | keeps the track artist visible |
+
+gonk allows that same functionality but with a keyboard-driven TUI. It uses [libgpod](https://github.com/gtkpod/libgpod) to read and write the iPod's database.
+
+## Supported devices
+| Device | Status |
+|---|---|
+| iPod 3rd generation | planned (test hardware available) |
+| iPod 4th generation (monochrome) | planned (test hardware available) |
+| iPod mini 2nd generation | planned (test hardware available) |
+
+## Planned features (v0.1)
+- Detect a mounted iPod and browse its library by artist, album and track
+- Add and delete MP3, AAC and ALAC tracks, with mapping applied
+- Update metadata on the iPod after you change a mapping
+- Create, rename and edit playlists
+- `gonk preview`: test mapping scripts against files without a device
+- Automatic `iTunesDB` backup before every write, and `--dry-run`
+
+Later: artwork, transcoding (FLAC → ALAC/AAC), Sound Check from ReplayGain.
+
+## Requirements
+- Linux, Python 3.12+, [uv](https://docs.astral.sh/uv/)
+- libgpod 0.8.3 (`sudo apt install libgpod4t64`)
+
+## Development
+```sh
+uv sync
+uv run pytest
+uv run gonk --help
+```
+
+See `CLAUDE.md` for project conventions, and `docs/` for design decisions and notes on the AI-assisted workflow.
+
+## License
+MIT

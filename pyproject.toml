@@ -1,0 +1,50 @@
+[project]
+name = "gonk"
+version = "0.0.1"
+description = "Terminal iPod manager for classic iPods, with foobar2000-style tag mapping"
+readme = "README.md"
+authors = [
+    { name = "Alejandro J Plata", email = "372034426+galpsi@users.noreply.github.com" }
+]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "mutagen>=1.47",
+    "textual>=1.0",
+]
+
+[project.scripts]
+gonk = "gonk.cli:main"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.100",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "pytest-textual-snapshot>=1.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["mutagen.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
