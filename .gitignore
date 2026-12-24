@@ -1,11 +1,21 @@
-__pycache__/
-*.py[cod]
-.venv/
-dist/
-build/
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.hypothesis/
-snapshot_report.html
+# Ignore everything by default, so private or generated files can't be committed by accident.
+*
+
+# Git can't re-include a file whose parent folder is ignored.
+!*/
+
+!/.github/workflows/*.yml
+!/.gitignore
+!/.pre-commit-config.yaml
+!/.python-version
+!/CLAUDE.md
+!/LICENSE
+!/README.md
+!/pyproject.toml
+!/uv.lock
+!/docs/**/*.md
+!/src/**/*.py
+!/tests/**/*.py
+
+# Can hold secrets, so keep it ignored whatever is allowed above.
+.envrc

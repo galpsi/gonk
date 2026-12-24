@@ -1,10 +1,9 @@
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from conftest import add_tracks
 
-from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist, _lib
+from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist
 
 ITUNESDB = "iPod_Control/iTunes/iTunesDB"
 
@@ -135,20 +134,6 @@ def test_close_twice_then_read(fake_ipod: Path) -> None:
         db.playlists()
     with pytest.raises(DatabaseError, match="closed"):
         _ = db.name
-
-
-@pytest.fixture
-def no_libgpod(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Make loading any C library fail, as if libgpod weren't installed."""
-
-    def fail(name: str) -> None:
-        """Raise the error `CDLL` raises for a missing library."""
-        raise OSError(f"{name}: cannot open shared object file")
-
-    monkeypatch.setattr(_lib, "CDLL", fail)
-    _lib.load.cache_clear()
-    yield
-    _lib.load.cache_clear()
 
 
 @pytest.mark.usefixtures("no_libgpod")
