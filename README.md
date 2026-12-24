@@ -36,6 +36,13 @@ Later: artwork, transcoding (FLAC → ALAC/AAC), Sound Check from ReplayGain.
 - Linux, Python 3.12+, [uv](https://docs.astral.sh/uv/)
 - libgpod 0.8.3 (`sudo apt install libgpod4t64`)
 
+## Usage
+List the playlists and tracks on a mounted iPod. This only reads from the iPod:
+
+```sh
+uv run gonk ls /media/ipod
+```
+
 ## Development
 ```sh
 uv sync
