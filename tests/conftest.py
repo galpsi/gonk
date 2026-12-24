@@ -1,0 +1,68 @@
+"""A fake iPod in a temp dir. Tests must never touch a real one."""
+
+import os
+from ctypes import CDLL, POINTER, c_char_p, c_int, c_int32, c_void_p
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from gonk.gpod._lib import load
+from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist, Itdb_Track
+
+MINI_2G_MODEL = b"M9800"
+
+
+def writing_functions() -> tuple[CDLL, CDLL]:
+    """Declare the write functions only the tests need. gonk itself is still read-only."""
+    gpod, glib = load()
+    gpod.itdb_init_ipod.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(POINTER(GError))]
+    gpod.itdb_init_ipod.restype = c_int
+    gpod.itdb_write.argtypes = [POINTER(Itdb_iTunesDB), POINTER(POINTER(GError))]
+    gpod.itdb_write.restype = c_int
+    gpod.itdb_track_new.argtypes = []
+    gpod.itdb_track_new.restype = POINTER(Itdb_Track)
+    gpod.itdb_track_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Track), c_int32]
+    gpod.itdb_track_add.restype = None
+    gpod.itdb_playlist_new.argtypes = [c_char_p, c_int]
+    gpod.itdb_playlist_new.restype = POINTER(Itdb_Playlist)
+    gpod.itdb_playlist_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Playlist), c_int32]
+    gpod.itdb_playlist_add.restype = None
+    gpod.itdb_playlist_add_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track), c_int32]
+    gpod.itdb_playlist_add_track.restype = None
+    glib.g_strdup.argtypes = [c_char_p]
+    glib.g_strdup.restype = c_void_p
+    return gpod, glib
+
+
+@pytest.fixture
+def fake_ipod(tmp_path: Path) -> Path:
+    """An empty iPod named TEST."""
+    gpod, _ = writing_functions()
+    mountpoint = tmp_path / "ipod"
+    mountpoint.mkdir()
+    assert gpod.itdb_init_ipod(os.fsencode(mountpoint), MINI_2G_MODEL, b"TEST", None)
+    return mountpoint
+
+
+def add_tracks(mountpoint: Path, tracks: list[dict[str, Any]], playlist_name: str) -> None:
+    """Write tracks, given as Itdb_Track field values, and a playlist holding all of them."""
+    gpod, glib = writing_functions()
+    itdb = gpod.itdb_parse(os.fsencode(mountpoint), None)
+    assert itdb
+    try:
+        master = gpod.itdb_playlist_mpl(itdb)
+        playlist = gpod.itdb_playlist_new(playlist_name.encode(), False)
+        gpod.itdb_playlist_add(itdb, playlist, -1)
+        for fields in tracks:
+            track = gpod.itdb_track_new()
+            for name, value in fields.items():
+                # libgpod frees its strings with g_free, so it needs its own copy.
+                owned = glib.g_strdup(value.encode()) if isinstance(value, str) else value
+                setattr(track.contents, name, owned)
+            gpod.itdb_track_add(itdb, track, -1)
+            gpod.itdb_playlist_add_track(master, track, -1)
+            gpod.itdb_playlist_add_track(playlist, track, -1)
+        assert gpod.itdb_write(itdb, None)
+    finally:
+        gpod.itdb_free(itdb)
