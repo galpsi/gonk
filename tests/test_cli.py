@@ -5,6 +5,7 @@ from gonk.cli import main
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    """--version prints the version and exits successfully."""
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
@@ -12,5 +13,6 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_no_args_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
+    """Running gonk without arguments prints the help."""
     assert main([]) == 0
     assert "usage: gonk" in capsys.readouterr().out

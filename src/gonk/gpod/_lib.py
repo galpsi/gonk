@@ -1,0 +1,41 @@
+"""Load libgpod and GLib, and declare the C functions gonk calls."""
+
+from ctypes import CDLL, POINTER, c_char_p
+from functools import cache
+from typing import NamedTuple
+
+from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist
+
+
+class LibgpodNotFoundError(Exception):
+    """libgpod, or the GLib it depends on, isn't installed."""
+
+
+class Libraries(NamedTuple):
+    """The loaded C libraries."""
+
+    gpod: CDLL
+    glib: CDLL
+
+
+@cache
+def load() -> Libraries:
+    """Load on first use, so commands that don't touch an iPod work without libgpod."""
+    try:
+        gpod = CDLL("libgpod.so.4")
+        glib = CDLL("libglib-2.0.so.0")
+    except OSError as error:
+        raise LibgpodNotFoundError(
+            f"Could not load libgpod ({error}). On Debian or Ubuntu, install libgpod4t64."
+        ) from error
+
+    # Without these, ctypes assumes every function returns a 32-bit int and truncates pointers.
+    gpod.itdb_parse.argtypes = [c_char_p, POINTER(POINTER(GError))]
+    gpod.itdb_parse.restype = POINTER(Itdb_iTunesDB)
+    gpod.itdb_free.argtypes = [POINTER(Itdb_iTunesDB)]
+    gpod.itdb_free.restype = None
+    gpod.itdb_playlist_mpl.argtypes = [POINTER(Itdb_iTunesDB)]
+    gpod.itdb_playlist_mpl.restype = POINTER(Itdb_Playlist)
+    glib.g_error_free.argtypes = [POINTER(GError)]
+    glib.g_error_free.restype = None
+    return Libraries(gpod, glib)
