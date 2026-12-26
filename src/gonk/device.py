@@ -4,11 +4,17 @@ import os
 import re
 from pathlib import Path
 
+DEVICE_FOLDER = "iPod_Control/Device"
+
+# These need nothing but iTunesDB. Later models also have artwork, and some need a checksum.
+# The numbers are Itdb_IpodGeneration in itdb.h: 3rd gen, 4th gen, and both generations of Mini.
+WRITABLE_GENERATIONS = {3, 4, 7, 8}
+
 
 def read_ipod_ids(mountpoint: str | os.PathLike[str]) -> list[str]:
     """Return the IDs that no other iPod has, best first. The list is empty if there are none."""
     try:
-        text = Path(mountpoint, "iPod_Control/Device/SysInfo").read_text(errors="replace")
+        text = Path(mountpoint, DEVICE_FOLDER, "SysInfo").read_text(errors="replace")
     except OSError:
         return []
     # Only letters and digits are accepted, because an ID becomes a folder name.

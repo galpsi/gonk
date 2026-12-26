@@ -71,7 +71,7 @@ uv run pytest
 uv run gonk --help
 ```
 
-See `CLAUDE.md` for project conventions, and `docs/` for design decisions and notes on the AI-assisted workflow.
+See `CLAUDE.md` for project conventions, and `docs/` for design decisions, [notes on libgpod](docs/libgpod-notes.md) and notes on the AI-assisted workflow.
 
 ## License
 MIT

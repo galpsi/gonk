@@ -398,10 +398,12 @@ def test_failure_after_the_swap(
 def test_failure_while_putting_files_back(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A file that can't be put back is left under its temporary name, and the others return."""
     rename = Path.rename
+    stuck: list[str] = []
 
     def fail(path: Path, target: Path) -> Path:
-        """Fail to put the play counts back."""
-        if path.name == "Play Counts.gonk-old":
+        """Fail to put the first file back."""
+        if path.name.endswith(".gonk-old") and not stuck:
+            stuck.append(target.name)
             raise OSError(errno.EIO, "Input/output error")
         return rename(path, target)
 
@@ -409,8 +411,9 @@ def test_failure_while_putting_files_back(ipod: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(Path, "replace", fail_on_call(1, Path.replace))
     with pytest.raises(OSError, match="Input/output"):
         backup.install(ipod, NEW, OLD)
-    assert names(ipod) == {"iTunesDB", "OTGPlaylistInfo", "Play Counts.gonk-old"}
-    assert (ipod / ITUNES / "Play Counts.gonk-old").read_bytes() == b"old plays"
+    [name] = stuck
+    assert names(ipod) == OLD.keys() - {name} | {f"{name}.gonk-old"}
+    assert (ipod / ITUNES / f"{name}.gonk-old").read_bytes() == OLD[name]
 
 
 def test_order_of_changes(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
