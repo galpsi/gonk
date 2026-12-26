@@ -43,7 +43,7 @@ List the playlists and tracks on a mounted iPod. This only reads from the iPod:
 uv run gonk ls /media/ipod
 ```
 
-See what the iPod would get from your FLAC, MP3 or M4A files, without needing an iPod or changing the files:
+See what the iPod would get from your FLAC, MP3, M4A, M4B or Ogg files, without needing an iPod or changing the files:
 
 ```sh
 uv run gonk preview song.flac --map 'album=[$year(%date%): ]%album%'

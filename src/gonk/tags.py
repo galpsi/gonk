@@ -8,6 +8,8 @@ import mutagen
 from mutagen.flac import FLAC
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 
 Tags = dict[str, list[str]]
 
@@ -71,7 +73,7 @@ MP4_NAMES = {
     "cprt": "copyright",
 }
 
-# Names that MusicBrainz Picard writes, mostly to FLAC files.
+# Names that MusicBrainz Picard writes, mostly to FLAC and Ogg files.
 ALIASES = {
     "albumartist": "album artist",
     "tracktotal": "totaltracks",
@@ -100,14 +102,14 @@ def read_tags(path: str | os.PathLike[str]) -> Tags:
         # Damaged files can make mutagen raise almost anything, not only MutagenError.
         raise TagError(f"Could not read the file: {error}") from error
 
-    if isinstance(audio, FLAC):
-        sources = [_flac_tags(audio)]
+    if isinstance(audio, (FLAC, OggVorbis, OggOpus)):
+        sources = [_vorbis_tags(audio)]
     elif isinstance(audio, MP3):
         sources = _id3_tags(audio)
     elif isinstance(audio, MP4):
         sources = _mp4_tags(audio)
     else:
-        raise TagError("Not a FLAC, MP3 or M4A file")
+        raise TagError("Not a FLAC, MP3, M4A, Ogg Vorbis or Opus file")
 
     tags: Tags = {}
     for source in sources:
@@ -120,8 +122,8 @@ def read_tags(path: str | os.PathLike[str]) -> Tags:
     return tags
 
 
-def _flac_tags(audio: Any) -> Tags:
-    """Return the tags of a FLAC file, which already have readable names."""
+def _vorbis_tags(audio: Any) -> Tags:
+    """Return the tags of a FLAC or Ogg file, which already have readable names."""
     tags: Tags = {}
     for name, value in audio.tags or []:
         tags.setdefault(name.lower(), []).append(value)
@@ -158,7 +160,7 @@ def _id3_tags(audio: Any) -> list[Tags]:
 
 
 def _mp4_tags(audio: Any) -> list[Tags]:
-    """Return the tags of an M4A file: the standard ones, then the custom ones."""
+    """Return the tags of an M4A or M4B file: the standard ones, then the custom ones."""
     standard: Tags = {}
     custom: Tags = {}
     for key, values in (audio.tags or {}).items():

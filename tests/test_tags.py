@@ -1,12 +1,15 @@
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
-from audio_files import make_flac, make_m4a, make_mp3
+from audio_files import make_flac, make_m4a, make_mp3, make_opus, make_vorbis
 from mutagen import id3
 from mutagen.flac import FLAC
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 
 from gonk.tags import TagError, Tags, read_tags
 
@@ -59,7 +62,7 @@ ID3_FRAMES = [
 ]
 
 
-# The names MusicBrainz Picard writes to FLAC files.
+# The names MusicBrainz Picard writes to FLAC and Ogg files.
 PICARD_TAGS = {
     "TITLE": "Duet",
     "ARTIST": "Björk & 日本",
@@ -171,6 +174,20 @@ def test_m4a(m4a: Path) -> None:
     assert read_tags(m4a) == EXPECTED
 
 
+def test_m4b(m4a: Path) -> None:
+    """Audiobooks are M4A files with another extension."""
+    assert read_tags(m4a.rename(m4a.with_suffix(".m4b"))) == EXPECTED
+
+
+@pytest.mark.parametrize(("make", "kind"), [(make_vorbis, OggVorbis), (make_opus, OggOpus)])
+def test_ogg(tmp_path: Path, make: Callable[[Path], Path], kind: Any) -> None:
+    """Ogg files can hold Vorbis or Opus audio, and use the same tag names as FLAC."""
+    audio = kind(make(tmp_path / "04 Duet.ogg"))
+    audio.update(PICARD_TAGS)
+    audio.save()
+    assert read_tags(tmp_path / "04 Duet.ogg") == EXPECTED
+
+
 def test_original_date(tmp_path: Path) -> None:
     """The original date has the same name in FLAC and MP3 files."""
     flac = FLAC(make_flac(tmp_path / "a.flac"))
@@ -181,7 +198,7 @@ def test_original_date(tmp_path: Path) -> None:
         assert read_tags(path)["original release date"] == ["1995-06-13"]
 
 
-@pytest.mark.parametrize("make", [make_flac, make_mp3, make_m4a])
+@pytest.mark.parametrize("make", [make_flac, make_mp3, make_m4a, make_vorbis, make_opus])
 def test_file_without_tags(tmp_path: Path, make: Callable[[Path], Path]) -> None:
     """An untagged file only has its file name."""
     assert read_tags(make(tmp_path / "a.b.audio")) == {"filename": ["a.b"]}
@@ -213,7 +230,7 @@ def test_files_that_cannot_be_read(tmp_path: Path) -> None:
         read_tags(tmp_path)
     text = tmp_path / "notes.txt"
     text.write_text("not music")
-    with pytest.raises(TagError, match="Not a FLAC, MP3 or M4A file"):
+    with pytest.raises(TagError, match="Not a FLAC, MP3, M4A, Ogg Vorbis or Opus file"):
         read_tags(text)
     damaged = tmp_path / "damaged.flac"
     damaged.write_bytes(b"fLaC\x00\x00")

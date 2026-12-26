@@ -29,7 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
     preview_parser = commands.add_parser(
         "preview", help="show what an iPod would get from music files, without needing one"
     )
-    preview_parser.add_argument("files", nargs="+", metavar="FILE", help="a FLAC, MP3 or M4A file")
+    preview_parser.add_argument(
+        "files", nargs="+", metavar="FILE", help="a FLAC, MP3, M4A, M4B or Ogg file"
+    )
     preview_parser.add_argument(
         "--map",
         action="append",

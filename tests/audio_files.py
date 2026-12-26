@@ -3,6 +3,8 @@
 import struct
 from pathlib import Path
 
+from mutagen.ogg import OggPage
+
 
 def make_flac(path: Path) -> Path:
     """Write a FLAC file that has a header but no audio."""
@@ -26,6 +28,33 @@ def make_m4a(path: Path) -> Path:
     handler = _atom(b"hdlr", bytes(8) + b"soun" + bytes(13))
     track = _atom(b"trak", _atom(b"mdia", media_header + handler))
     path.write_bytes(_atom(b"ftyp", b"M4A " + bytes(4)) + _atom(b"moov", track))
+    return path
+
+
+def make_vorbis(path: Path) -> Path:
+    """Write an Ogg Vorbis file that has headers but no audio."""
+    audio_format = struct.pack("<IBI12xBB", 0, 2, 44100, 0xB8, 1)
+    # An empty program name and no tags, and then a bit that must be set.
+    comments = bytes(8) + b"\x01"
+    headers = [b"\x01vorbis" + audio_format, b"\x03vorbis" + comments, b"\x05vorbis"]
+    return _write_ogg(path, headers)
+
+
+def make_opus(path: Path) -> Path:
+    """Write an Ogg Opus file that has headers but no audio."""
+    audio_format = struct.pack("<BBHIHB", 1, 2, 0, 48000, 0, 0)
+    return _write_ogg(path, [b"OpusHead" + audio_format, b"OpusTags" + bytes(8)])
+
+
+def _write_ogg(path: Path, headers: list[bytes]) -> Path:
+    """Write the first header on its own page and the others on a second one, as Ogg requires."""
+    first, second = OggPage(), OggPage()
+    first.first = True
+    first.packets = headers[:1]
+    second.sequence = 1
+    second.packets = headers[1:]
+    second.last = True
+    path.write_bytes(first.write() + second.write())
     return path
 
 
