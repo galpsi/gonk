@@ -65,6 +65,16 @@ def read_state(mountpoint: str | os.PathLike[str]) -> State:
     }
 
 
+def write_state(copy: str | os.PathLike[str], state: State) -> None:
+    """Make these the only database files in a copy of an iPod. Never use this on an iPod."""
+    folder = _itunes_folder(copy)
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in read_state(copy).keys() - state.keys():
+        (folder / name).unlink()
+    for name, data in state.items():
+        (folder / name).write_bytes(data)
+
+
 def save_backup(ipod_id: str, state: State, *, is_automatic: bool = False) -> Backup:
     """Save database files as a new backup, and check the copies.
 

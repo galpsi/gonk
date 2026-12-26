@@ -13,6 +13,10 @@ from gonk.gpod import structs
 MIRRORED: list[type[ctypes.Structure]] = [
     structs.GList,
     structs.GError,
+    structs.Itdb_IpodInfo,
+    structs.Itdb_Chapter,
+    structs.Itdb_Chapterdata,
+    structs.Itdb_SPLRule,
     structs.Itdb_SPLPref,
     structs.Itdb_SPLRules,
     structs.Itdb_iTunesDB,

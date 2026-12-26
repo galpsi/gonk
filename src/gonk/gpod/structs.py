@@ -12,10 +12,12 @@ Itdb_Device has no mirror because itdb.h keeps it opaque.
 from ctypes import (
     POINTER,
     Structure,
+    c_double,
     c_float,
     c_int,
     c_int16,
     c_int32,
+    c_int64,
     c_time_t,
     c_uint8,
     c_uint16,
@@ -42,6 +44,67 @@ class GError(Structure):
         ("domain", c_uint32),
         ("code", c_int),
         ("message", c_void_p),
+    ]
+
+
+class Itdb_IpodInfo(Structure):
+    _fields_ = [
+        ("model_number", c_void_p),
+        ("capacity", c_double),
+        ("ipod_model", c_int),
+        ("ipod_generation", c_int),
+        ("musicdirs", c_uint32),
+        ("reserved_int1", c_int32),
+        ("reserved_int2", c_int32),
+        ("reserved1", c_void_p),
+        ("reserved2", c_void_p),
+    ]
+
+
+class Itdb_Chapter(Structure):
+    _fields_ = [
+        ("startpos", c_uint32),
+        ("chaptertitle", c_void_p),
+        ("reserved_int1", c_int32),
+        ("reserved_int2", c_int32),
+        ("reserved1", c_void_p),
+        ("reserved2", c_void_p),
+    ]
+
+
+class Itdb_Chapterdata(Structure):
+    _fields_ = [
+        ("chapters", POINTER(GList)),
+        ("unk024", c_uint32),
+        ("unk028", c_uint32),
+        ("unk032", c_uint32),
+        ("reserved_int1", c_int32),
+        ("reserved_int2", c_int32),
+        ("reserved1", c_void_p),
+        ("reserved2", c_void_p),
+    ]
+
+
+class Itdb_SPLRule(Structure):
+    _fields_ = [
+        ("field", c_uint32),
+        ("action", c_uint32),
+        ("string", c_void_p),
+        ("fromvalue", c_uint64),
+        ("fromdate", c_int64),
+        ("fromunits", c_uint64),
+        ("tovalue", c_uint64),
+        ("todate", c_int64),
+        ("tounits", c_uint64),
+        ("unk052", c_uint32),
+        ("unk056", c_uint32),
+        ("unk060", c_uint32),
+        ("unk064", c_uint32),
+        ("unk068", c_uint32),
+        ("reserved_int1", c_int32),
+        ("reserved_int2", c_int32),
+        ("reserved1", c_void_p),
+        ("reserved2", c_void_p),
     ]
 
 

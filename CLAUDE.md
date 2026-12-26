@@ -44,3 +44,4 @@ The system needs `libgpod4t64`. The struct-layout test also needs `libgpod-dev` 
   ```
 - Record notable decisions in `docs/adr/` and AI-workflow lessons in `docs/ai-workflow.md`.
 - Record every difference from foo_dop's behaviour in `docs/foo_dop-differences.md`.
+- Record undocumented libgpod behaviour, and any change to libgpod itself, in `docs/libgpod-notes.md`.

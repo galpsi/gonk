@@ -12,6 +12,7 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Tags that exist but are empty | leaves the field blank | prints `?`, as for a missing tag | one rule for both cases; found on 26 genres |
 | Year in scripts | `%year%` gives the year | `$year(%date%)` | the reference doesn't list `%year%` as a field |
 | Compilation tag in scripts | `%ipod_compilation%` | `%itunescompilation%` | the name gonk gives the tag in every file format |
+| Playlist setting of type 102 | writes it | leaves it out when it changes a database | libgpod doesn't know it. What it does is unknown ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) |
 
 ## Not built yet
 | Area | foo_dop |

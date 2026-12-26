@@ -1,23 +1,21 @@
-"""Read an iPod's database through libgpod.
+"""Read and write an iPod's database through libgpod.
 
 Everything returned to callers is a copy, so it stays valid after the database is closed.
 """
 
 import os
-from collections.abc import Iterator
-from ctypes import POINTER, byref, cast, string_at
+from ctypes import POINTER, byref, cast
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
 
 from gonk.gpod._lib import load
+from gonk.gpod.errors import DatabaseError
+from gonk.gpod.snapshot import Snapshot, take_snapshot
 from gonk.gpod.structs import GError, Itdb_Playlist, Itdb_Track
+from gonk.gpod.values import addresses, text
 
 MASTER_PLAYLIST_TYPE = 1  # ITDB_PL_TYPE_MPL in itdb.h
-
-
-class DatabaseError(Exception):
-    """The iPod database couldn't be read."""
 
 
 @dataclass(frozen=True)
@@ -84,7 +82,7 @@ class Database:
         # libgpod gives no reason when the file is empty or doesn't start like an iTunesDB.
         message = "the file is not a valid iTunesDB"
         if error:
-            message = _text(error.contents.message)
+            message = text(error.contents.message)
             libs.glib.g_error_free(error)
         raise DatabaseError(f"Could not read the iPod database at {mountpoint}: {message}")
 
@@ -111,7 +109,7 @@ class Database:
     def name(self) -> str:
         """The iPod's name, which is stored as the name of its master playlist."""
         master = load().gpod.itdb_playlist_mpl(self._open_itdb())
-        return _text(master.contents.name) if master else ""
+        return text(master.contents.name) if master else ""
 
     def tracks(self) -> list[Track]:
         """Return every track on the iPod, in database order."""
@@ -121,17 +119,45 @@ class Database:
         """Return every playlist with its tracks, including the master playlist."""
         tracks = self._tracks_by_address()
         playlists = []
-        for address in _addresses(self._open_itdb().contents.playlists):
+        for address in addresses(self._open_itdb().contents.playlists):
             playlist = cast(address, POINTER(Itdb_Playlist)).contents
             playlists.append(
                 Playlist(
-                    name=_text(playlist.name),
+                    name=text(playlist.name),
                     is_master=playlist.type == MASTER_PLAYLIST_TYPE,
                     is_smart=bool(playlist.is_spl),
-                    tracks=tuple(tracks[member] for member in _addresses(playlist.members)),
+                    tracks=tuple(tracks[member] for member in addresses(playlist.members)),
                 )
             )
         return playlists
+
+    @property
+    def generation(self) -> int:
+        """The kind of iPod, as an `Itdb_IpodGeneration` from itdb.h, or 0 if it is unknown."""
+        info = load().gpod.itdb_device_get_ipod_info(self._open_itdb().contents.device)
+        return int(info.contents.ipod_generation) if info else 0
+
+    def snapshot(self) -> Snapshot:
+        """Copy everything a write has to keep, to compare it with later.
+
+        Raises `DatabaseError` if tracks can't be told apart by their `dbid`, or if a playlist has
+        a track that isn't in the database.
+        """
+        return take_snapshot(self._open_itdb().contents)
+
+    def write(self) -> None:
+        """Write the database back to where it was opened. Raises `DatabaseError` if that fails.
+
+        This has no safety net of its own, so only use it on a copy. `edit()` does that.
+        """
+        libs = load()
+        error = POINTER(GError)()
+        if not libs.gpod.itdb_write(self._open_itdb(), byref(error)):
+            message = "unknown error"
+            if error:
+                message = text(error.contents.message)
+                libs.glib.g_error_free(error)
+            raise DatabaseError(f"Could not write the iPod database: {message}")
 
     def _open_itdb(self) -> Any:
         """Return the database pointer, or raise `DatabaseError` if it was already freed."""
@@ -143,46 +169,32 @@ class Database:
         """Key tracks by C address, because playlist members are pointers to tracks."""
         return {
             address: _track(cast(address, POINTER(Itdb_Track)).contents)
-            for address in _addresses(self._open_itdb().contents.tracks)
+            for address in addresses(self._open_itdb().contents.tracks)
         }
-
-
-def _addresses(node: Any) -> Iterator[int]:
-    """Yield the data pointer of each node in a GList. An empty GList is NULL."""
-    while node:
-        yield node.contents.data
-        node = node.contents.next
-
-
-def _text(address: int | None) -> str:
-    """Copy a C string. Invalid UTF-8 is replaced so one bad tag can't hide the library."""
-    if not address:
-        return ""
-    return string_at(address).decode("utf-8", errors="replace")
 
 
 def _track(track: Itdb_Track) -> Track:
     """Copy a C track into a `Track`."""
     return Track(
-        title=_text(track.title),
-        artist=_text(track.artist),
-        album=_text(track.album),
-        album_artist=_text(track.albumartist),
-        genre=_text(track.genre),
-        composer=_text(track.composer),
-        comment=_text(track.comment),
-        grouping=_text(track.grouping),
-        sort_title=_text(track.sort_title),
-        sort_artist=_text(track.sort_artist),
-        sort_album=_text(track.sort_album),
-        sort_composer=_text(track.sort_composer),
+        title=text(track.title),
+        artist=text(track.artist),
+        album=text(track.album),
+        album_artist=text(track.albumartist),
+        genre=text(track.genre),
+        composer=text(track.composer),
+        comment=text(track.comment),
+        grouping=text(track.grouping),
+        sort_title=text(track.sort_title),
+        sort_artist=text(track.sort_artist),
+        sort_album=text(track.sort_album),
+        sort_composer=text(track.sort_composer),
         compilation=bool(track.compilation),
         year=track.year,
         track_number=track.track_nr,
         track_total=track.tracks,
         disc_number=track.cd_nr,
         disc_total=track.cds,
-        ipod_path=_text(track.ipod_path),
+        ipod_path=text(track.ipod_path),
         length_ms=track.tracklen,
         bitrate_kbps=track.bitrate,
         size_bytes=track.size,

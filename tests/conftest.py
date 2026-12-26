@@ -16,12 +16,10 @@ MINI_2G_MODEL = b"M9800"
 
 
 def writing_functions() -> tuple[CDLL, CDLL]:
-    """Declare the write functions only the tests need. gonk itself is still read-only."""
+    """Declare the write functions only the tests need."""
     gpod, glib = load()
     gpod.itdb_init_ipod.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(POINTER(GError))]
     gpod.itdb_init_ipod.restype = c_int
-    gpod.itdb_write.argtypes = [POINTER(Itdb_iTunesDB), POINTER(POINTER(GError))]
-    gpod.itdb_write.restype = c_int
     gpod.itdb_track_new.argtypes = []
     gpod.itdb_track_new.restype = POINTER(Itdb_Track)
     gpod.itdb_track_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Track), c_int32]
@@ -32,6 +30,10 @@ def writing_functions() -> tuple[CDLL, CDLL]:
     gpod.itdb_playlist_add.restype = None
     gpod.itdb_playlist_add_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track), c_int32]
     gpod.itdb_playlist_add_track.restype = None
+    gpod.itdb_playlist_remove_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track)]
+    gpod.itdb_playlist_remove_track.restype = None
+    gpod.itdb_track_remove.argtypes = [POINTER(Itdb_Track)]
+    gpod.itdb_track_remove.restype = None
     glib.g_strdup.argtypes = [c_char_p]
     glib.g_strdup.restype = c_void_p
     return gpod, glib

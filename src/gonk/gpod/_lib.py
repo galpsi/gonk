@@ -1,10 +1,10 @@
 """Load libgpod and GLib, and declare the C functions gonk calls."""
 
-from ctypes import CDLL, POINTER, c_char_p
+from ctypes import CDLL, POINTER, c_char_p, c_int, c_void_p
 from functools import cache
 from typing import NamedTuple
 
-from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist
+from gonk.gpod.structs import GError, Itdb_IpodInfo, Itdb_iTunesDB, Itdb_Playlist, Itdb_SPLRule
 
 
 class LibgpodNotFoundError(Exception):
@@ -32,10 +32,18 @@ def load() -> Libraries:
     # Without these, ctypes assumes every function returns a 32-bit int and truncates pointers.
     gpod.itdb_parse.argtypes = [c_char_p, POINTER(POINTER(GError))]
     gpod.itdb_parse.restype = POINTER(Itdb_iTunesDB)
+    gpod.itdb_write.argtypes = [POINTER(Itdb_iTunesDB), POINTER(POINTER(GError))]
+    gpod.itdb_write.restype = c_int
+    gpod.itdb_device_get_ipod_info.argtypes = [c_void_p]
+    gpod.itdb_device_get_ipod_info.restype = POINTER(Itdb_IpodInfo)
     gpod.itdb_free.argtypes = [POINTER(Itdb_iTunesDB)]
     gpod.itdb_free.restype = None
     gpod.itdb_playlist_mpl.argtypes = [POINTER(Itdb_iTunesDB)]
     gpod.itdb_playlist_mpl.restype = POINTER(Itdb_Playlist)
+    gpod.itdb_splr_get_action_type.argtypes = [POINTER(Itdb_SPLRule)]
+    gpod.itdb_splr_get_action_type.restype = c_int
+    gpod.itdb_splr_validate.argtypes = [POINTER(Itdb_SPLRule)]
+    gpod.itdb_splr_validate.restype = None
     glib.g_error_free.argtypes = [POINTER(GError)]
     glib.g_error_free.restype = None
     return Libraries(gpod, glib)
