@@ -37,6 +37,13 @@ def writing_functions() -> tuple[CDLL, CDLL]:
     return gpod, glib
 
 
+@pytest.fixture(autouse=True)
+def data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep backups made by any test away from the user's own."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    return tmp_path / "data"
+
+
 @pytest.fixture
 def fake_ipod(tmp_path: Path) -> Path:
     """An empty iPod named TEST."""

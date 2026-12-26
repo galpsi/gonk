@@ -4,6 +4,9 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from gonk import backup
+from gonk.backup import Backup, BackupError
+from gonk.device import read_ipod_ids
 from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist, Track
 from gonk.mapping import MappedTrack, MappingError, TagMapping
 from gonk.tags import TagError, read_tags
@@ -27,15 +30,86 @@ def read_library(mountpoint: str | os.PathLike[str]) -> Library:
 
     Raises `OperationError` if the folder or libgpod is missing, or the database can't be read.
     """
-    if not os.path.isdir(mountpoint):
-        raise OperationError(
-            f"There is no folder at {os.fspath(mountpoint)}. Is the iPod connected and mounted?"
-        )
+    _check_mountpoint(mountpoint)
     try:
         with Database.open(mountpoint) as db:
             return Library(db.name, db.playlists(), db.tracks())
     except (DatabaseError, LibgpodNotFoundError) as error:
         raise OperationError(str(error)) from error
+
+
+def _check_mountpoint(mountpoint: str | os.PathLike[str]) -> None:
+    """Raise `OperationError` if there is no folder at `mountpoint`."""
+    if not os.path.isdir(mountpoint):
+        raise OperationError(
+            f"There is no folder at {os.fspath(mountpoint)}. Is the iPod connected and mounted?"
+        )
+
+
+def back_up(mountpoint: str | os.PathLike[str]) -> Backup:
+    """Save an iPod's database on the computer. This only reads from the iPod."""
+    _check_mountpoint(mountpoint)
+    try:
+        ipod_ids = read_ipod_ids(mountpoint)
+        return backup.save_backup(_main_id(ipod_ids), backup.read_state(mountpoint))
+    except (BackupError, OSError) as error:
+        raise OperationError(str(error)) from error
+
+
+def _main_id(ipod_ids: list[str]) -> str:
+    """Return the ID to save an iPod's backups under, or an empty string if it has none."""
+    return ipod_ids[0] if ipod_ids else ""
+
+
+def list_backups(mountpoint: str | os.PathLike[str]) -> list[Backup]:
+    """Return the backups of the iPod mounted at `mountpoint`, newest first.
+
+    If the iPod has no ID, this returns every iPod's backups.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return backup.list_backups(read_ipod_ids(mountpoint))
+    except OSError as error:
+        raise OperationError(str(error)) from error
+
+
+@dataclass(frozen=True)
+class Restored:
+    """What `restore` did, or would do.
+
+    `is_needed` is false if the iPod already matched the backup. `previous` is a backup of what
+    was replaced, unless nothing was replaced.
+    """
+
+    backup: Backup
+    is_needed: bool
+    previous: Backup | None
+
+
+def restore(
+    mountpoint: str | os.PathLike[str], name: str | None = None, *, dry_run: bool = False
+) -> Restored:
+    """Put a backup back on an iPod: the one called `name`, or the newest one.
+
+    The current database is backed up first. Raises `OperationError` if anything fails.
+    """
+    _check_mountpoint(mountpoint)
+    previous = None
+    try:
+        ipod_ids = read_ipod_ids(mountpoint)
+        chosen = backup.find_backup(ipod_ids, name)
+        new, current = backup.load_state(chosen), backup.read_state(mountpoint)
+        if new == current or dry_run:
+            return Restored(chosen, new != current, None)
+        if current:
+            previous = backup.save_backup(_main_id(ipod_ids), current, is_automatic=True)
+        backup.install(mountpoint, new, current)
+    except (BackupError, OSError) as error:
+        message = str(error)
+        if previous:
+            message += f". What was on the iPod is backed up as {previous.name}"
+        raise OperationError(message) from error
+    return Restored(chosen, True, previous)
 
 
 def create_mapping(scripts: Mapping[str, str]) -> TagMapping:

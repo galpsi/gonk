@@ -51,6 +51,19 @@ uv run gonk preview song.flac --map 'album=[$year(%date%): ]%album%'
 
 `--map` can be repeated, and takes an iPod field and a [title-formatting script](docs/adr/0002-title-formatting-semantics.md). As in foobar2000, a missing tag prints `?` unless it is in brackets.
 
+Save the iPod's database on your computer, and put it back if something goes wrong:
+
+```sh
+uv run gonk backup /media/ipod
+uv run gonk restore /media/ipod --list
+uv run gonk restore /media/ipod --dry-run
+uv run gonk restore /media/ipod
+```
+
+Backups are kept in `~/.local/share/gonk/backups`. They hold the database, play counts and on-the-go playlists, but not the music. Eject the iPod before you unplug it.
+
+gonk aims to work like foo_dop. [Differences from foo_dop](docs/foo_dop-differences.md) lists where it doesn't.
+
 ## Development
 ```sh
 uv sync
