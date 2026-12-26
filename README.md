@@ -9,7 +9,7 @@ foobar2000's iPod manager (foo_dop) let you control how each tag shows up on the
 
 | iPod field | Mapping script | Result |
 |---|---|---|
-| Album | `%year%: %album%` | `1969: Abbey Road` |
+| Album | `[$year(%date%): ]%album%` | `1969: Abbey Road` |
 | Artist | `[%album artist%]` | groups compilations under the album artist |
 | Title | `[%track artist% - ][%title%]` | keeps the track artist visible |
 
@@ -42,6 +42,14 @@ List the playlists and tracks on a mounted iPod. This only reads from the iPod:
 ```sh
 uv run gonk ls /media/ipod
 ```
+
+See what the iPod would get from your FLAC, MP3 or M4A files, without needing an iPod or changing the files:
+
+```sh
+uv run gonk preview song.flac --map 'album=[$year(%date%): ]%album%'
+```
+
+`--map` can be repeated, and takes an iPod field and a [title-formatting script](docs/adr/0002-title-formatting-semantics.md).
 
 ## Development
 ```sh

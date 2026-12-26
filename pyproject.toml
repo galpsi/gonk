@@ -42,8 +42,9 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
+# Its type hints are incomplete, so treat it as untyped.
 module = ["mutagen.*"]
-ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

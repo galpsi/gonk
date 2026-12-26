@@ -14,11 +14,11 @@ gonk maps tags with foobar2000 title-formatting scripts. The [Title Formatting R
 Follow the reference. Where it is silent, gonk does this:
 
 **Fields**
-- A missing field gives `?` and is false. So do `$meta` and `$meta_sep` for a missing tag.
+- A missing field prints nothing and is false. So do `$meta` and `$meta_sep` for a missing tag. The reference hints that foobar2000 prints `?`, but iPods synced with foo_dop have been seen to show an empty field, and a `?` would look like a real value. `gonk preview` marks fields that end up empty instead.
 - Empty values count as missing, so `[ (%comment%)]` never prints `()`.
 - Tag names that differ only in case are the same tag, and their values are combined.
 - Several values are joined with `, `, as documented for `$meta`.
-- `%year%` has no special meaning. It is whatever the caller supplies as `year`.
+- `%year%` has no special meaning, and is only present if a file has a tag with that name. Scripts use `$year(%date%)`.
 
 **Truth**
 - `$if`, `$if2`, `$if3`, `$ifequal`, `$ifgreater` and `$iflonger` return the chosen argument with its own truth value.

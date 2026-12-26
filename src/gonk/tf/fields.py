@@ -23,7 +23,7 @@ class Value(NamedTuple):
     truth: bool
 
 
-MISSING = Value("?", False)
+MISSING = Value("", False)
 
 
 def look_up(name: str, fields: Fields) -> Value:

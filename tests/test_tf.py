@@ -45,7 +45,6 @@ REFERENCE: list[Row] = [
     ("%artist%", {"composer": ["C"], "performer": ["P"]}, "C"),
     ("%album artist%", {"performer": ["P"]}, "P"),
     ("%album%", {"venue": ["Royal Albert Hall"]}, "Royal Albert Hall"),
-    ("%album%", UNTAGGED, "?"),
     ("%tracknumber%", ALBUM, "02"),
     ("%tracknumber%", {"tracknumber": ["006"]}, "006"),
     ("%tracknumber%", {"tracknumber": ["A3"]}, "A3"),
@@ -133,13 +132,15 @@ REFERENCE: list[Row] = [
 ]
 
 CHOICE: list[Row] = [
-    ("%genre%", ALBUM, "?"),
-    ("$meta(genre)", ALBUM, "?"),
-    ("$meta(artist,3)", DUET, "?"),
-    ("$meta_sep(genre,/)", DUET, "?"),
+    ("%genre%", ALBUM, ""),
+    ("%album%", UNTAGGED, ""),
+    ("%year%: %album%", ALBUM, ": Homogenic"),
+    ("$meta(genre)", ALBUM, ""),
+    ("$meta(artist,3)", DUET, ""),
+    ("$meta_sep(genre,/)", DUET, ""),
     ("%artist%", DUET, "He, She, They"),
     ("%title%[ (%comment%)]", DUET, "Duet"),
-    ("%year%", ALBUM, "?"),
+    ("%year%", ALBUM, ""),
     ("$UPPER(a)", {}, "A"),
     ("a,(b)", {}, "a,(b)"),
     ("$if(%title%,[%title%, (live)],no)", ALBUM, "Jóga, (live)"),
