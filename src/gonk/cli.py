@@ -6,12 +6,24 @@ Subcommands (add, rm, tui) are added milestone by milestone.
 import argparse
 import io
 import os
+import shlex
 import sys
+import time
 import unicodedata
 
 from gonk import __version__
+from gonk.backup import Backup
 from gonk.mapping import MappedTrack
-from gonk.ops import Library, OperationError, create_mapping, preview, read_library
+from gonk.ops import (
+    Library,
+    OperationError,
+    back_up,
+    create_mapping,
+    list_backups,
+    preview,
+    read_library,
+    restore,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,8 +35,32 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"gonk {__version__}")
     commands = parser.add_subparsers(dest="command", title="commands")
     ls = commands.add_parser("ls", help="list an iPod's playlists and tracks")
-    ls.add_argument("mountpoint", help="folder where the iPod is mounted, such as /media/ipod")
+    _add_mountpoint(ls)
     ls.set_defaults(run=_ls)
+
+    backup_parser = commands.add_parser("backup", help="save an iPod's database on this computer")
+    _add_mountpoint(backup_parser)
+    backup_parser.set_defaults(run=_backup)
+
+    restore_parser = commands.add_parser(
+        "restore",
+        help="put a saved database back on an iPod",
+        description="Put a saved database back on an iPod. Music files aren't part of a backup, "
+        "so songs deleted since then would be listed but not play.",
+    )
+    _add_mountpoint(restore_parser)
+    action = restore_parser.add_mutually_exclusive_group()
+    action.add_argument("--list", action="store_true", help="only list this iPod's backups")
+    action.add_argument(
+        "--dry-run", action="store_true", help="check the backup, but don't change the iPod"
+    )
+    restore_parser.add_argument(
+        "--from",
+        dest="backup_name",
+        metavar="BACKUP",
+        help="the name of the backup to use, instead of the newest one you made",
+    )
+    restore_parser.set_defaults(run=_restore)
 
     preview_parser = commands.add_parser(
         "preview", help="show what an iPod would get from music files, without needing one"
@@ -43,6 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     preview_parser.set_defaults(run=_preview)
     return parser
+
+
+def _add_mountpoint(parser: argparse.ArgumentParser) -> None:
+    """Add the argument that says which iPod to use."""
+    parser.add_argument("mountpoint", help="folder where the iPod is mounted, such as /media/ipod")
 
 
 def _field_and_script(argument: str) -> tuple[str, str]:
@@ -81,6 +122,47 @@ def _ls(args: argparse.Namespace) -> int:
     """Run `gonk ls`."""
     print(format_library(read_library(args.mountpoint)))
     return 0
+
+
+def _backup(args: argparse.Namespace) -> int:
+    """Run `gonk backup`."""
+    print(f"Saved the iPod's database in {_printable(str(back_up(args.mountpoint).folder))}")
+    return 0
+
+
+def _restore(args: argparse.Namespace) -> int:
+    """Run `gonk restore`."""
+    if args.list:
+        print(format_backups(list_backups(args.mountpoint)))
+        return 0
+    result = restore(args.mountpoint, args.backup_name, dry_run=args.dry_run)
+    name = _printable(result.backup.name)
+    if not result.is_needed:
+        print(f"The iPod already matches the backup {name}. Nothing was changed.")
+    elif args.dry_run:
+        print(f"Would restore the backup {name}. Nothing was changed.")
+    else:
+        print(f"Restored the backup {name}.")
+        print("Songs deleted since the backup are listed again, but won't play.")
+        if result.previous and not result.previous.has_database:
+            folder = _printable(str(result.previous.folder))
+            print(f"The iPod had no database. Its other files were saved in {folder}")
+        elif result.previous:
+            undo = ["gonk", "restore", args.mountpoint, "--from", result.previous.name]
+            print(f"To undo this: {_printable(shlex.join(undo))}")
+    return 0
+
+
+def format_backups(backups: list[Backup]) -> str:
+    """Format backups as the text `gonk restore --list` prints."""
+    if not backups:
+        return "There are no backups of this iPod."
+    lines = []
+    for backup in backups:
+        created = time.strftime("%Y-%m-%d %H:%M", time.localtime(backup.created))
+        note = " (automatic, from before a change)" if backup.is_automatic else ""
+        lines.append(f"{_printable(backup.name)}  made {created}{note}")
+    return "\n".join(lines)
 
 
 def _preview(args: argparse.Namespace) -> int:

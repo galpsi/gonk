@@ -90,6 +90,22 @@ def test_compilation_is_on_for_any_number_but_zero(script: str, expected: bool) 
 
 
 @pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        ({"album artist": ["Various Artists"]}, True),
+        ({"album artist": ["various artists"], "itunescompilation": ["0"]}, True),
+        ({"album artist": ["Björk"], "itunescompilation": ["1"]}, True),
+        ({"album artist": ["Björk"], "itunescompilation": ["0"]}, False),
+        ({"album artist": ["Björk"]}, False),
+        ({"artist": ["Various Artists"]}, False),
+    ],
+)
+def test_default_compilation_rule(tags: dict[str, list[str]], expected: bool) -> None:
+    """As in foo_dop, albums by Various Artists are compilations even without the tag."""
+    assert TagMapping({}).apply(tags).compilation is expected
+
+
+@pytest.mark.parametrize(
     ("value", "expected"), [("07", 7), (" 7", 7), ("A3", 0), ("-1", 0), ("9" * 30, 999_999_999)]
 )
 def test_odd_track_numbers(value: str, expected: int) -> None:
