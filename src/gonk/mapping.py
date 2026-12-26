@@ -23,7 +23,7 @@ DEFAULT_SCRIPTS = {
     "sort album": "[$meta(albumsortorder)]",
     "sort album artist": "[$meta(albumartistsortorder)]",
     "sort composer": "[$meta(composersortorder)]",
-    "compilation": "[$meta(itunescompilation)]",
+    "compilation": "$if($stricmp($meta(album artist),various artists),1,%itunescompilation%)",
 }
 
 YEAR = Script("$year(%date%)")
