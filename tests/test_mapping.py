@@ -55,9 +55,18 @@ def test_copies_tags_without_scripts() -> None:
 @pytest.mark.parametrize("tag", ["artist", "album artist", "composer"])
 def test_missing_tags_are_not_filled_from_others(tag: str) -> None:
     """%artist% would use any of these tags, but a field without a script should not."""
-    track = TagMapping({}).apply({tag: ["Björk"]})
-    assert [field for field, text in track.text.items() if text] == [tag]
+    track = TagMapping({}).apply({"filename": ["a"], tag: ["Björk"]})
+    assert [field for field, text in track.text.items() if text] == ["title", tag]
     assert (track.year, track.track_number, track.disc_number) == (0, 0, 0)
+
+
+def test_script_with_a_missing_tag() -> None:
+    """A script prints ? for a missing tag, as foo_dop does, but a copied tag stays blank."""
+    track = TagMapping({"composer": "%composer%", "genre": "[%genre%]"}).apply({})
+    assert track.text["composer"] == "?"
+    assert track.text["genre"] == ""
+    assert track.text["comment"] == ""
+    assert (track.compilation, track.year, track.track_number) == (False, 0, 0)
 
 
 def test_scripts_replace_the_copied_tag() -> None:

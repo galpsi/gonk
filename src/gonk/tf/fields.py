@@ -23,14 +23,17 @@ class Value(NamedTuple):
     truth: bool
 
 
-MISSING = Value("", False)
+MISSING = Value("?", False)
 
 
 def look_up(name: str, fields: Fields) -> Value:
     """Return the value of %name%, where `name` is in lower case."""
     if name == "track artist":
-        artist = look_up("artist", fields)
-        return MISSING if artist == look_up("album artist", fields) else artist
+        artist, album_artist = look_up("artist", fields), look_up("album artist", fields)
+        if artist == album_artist:
+            return MISSING
+        # foo_dop turns "A & B" into "B" when the album artist is "A".
+        return Value(artist.text.removeprefix(f"{album_artist.text} & "), True)
     if name == "tracknumber":
         number = join(fields.get(name, []))
         return Value(f"0{number.text}", True) if re.fullmatch("[0-9]", number.text) else number

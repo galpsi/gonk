@@ -29,6 +29,9 @@ COMPILATION = {
     "album": ["Now 26"],
 }
 DUET = {"title": ["Duet"], "artist": ["He", "She", "They"], "comment": [""]}
+GUEST = {"title": ["Duet"], "artist": ["Anna & Bo"], "album artist": ["Anna"]}
+FEATURED = {"artist": ["Anna ft Bo"], "album artist": ["Anna"]}
+LONGER_NAME = {"artist": ["Annabel & Bo"], "album artist": ["Anna"]}
 UNTAGGED = {"filename": ["track01"]}
 
 Row = tuple[str, dict[str, list[str]], str]
@@ -132,15 +135,20 @@ REFERENCE: list[Row] = [
 ]
 
 CHOICE: list[Row] = [
-    ("%genre%", ALBUM, ""),
-    ("%album%", UNTAGGED, ""),
-    ("%year%: %album%", ALBUM, ": Homogenic"),
-    ("$meta(genre)", ALBUM, ""),
-    ("$meta(artist,3)", DUET, ""),
-    ("$meta_sep(genre,/)", DUET, ""),
+    ("%genre%", ALBUM, "?"),
+    ("%album%", UNTAGGED, "?"),
+    ("%year%: %album%", ALBUM, "?: Homogenic"),
+    ("$meta(genre)", ALBUM, "?"),
+    ("[$meta(genre)]", ALBUM, ""),
+    ("$meta(artist,3)", DUET, "?"),
+    ("$meta_sep(genre,/)", DUET, "?"),
     ("%artist%", DUET, "He, She, They"),
     ("%title%[ (%comment%)]", DUET, "Duet"),
-    ("%year%", ALBUM, ""),
+    ("%year%", ALBUM, "?"),
+    ("$year(%genre%)", ALBUM, ""),
+    ("%title%[ (%track artist%)]", GUEST, "Duet (Bo)"),
+    ("%track artist%", FEATURED, "Anna ft Bo"),
+    ("%track artist%", LONGER_NAME, "Annabel & Bo"),
     ("$UPPER(a)", {}, "A"),
     ("a,(b)", {}, "a,(b)"),
     ("$if(%title%,[%title%, (live)],no)", ALBUM, "Jóga, (live)"),

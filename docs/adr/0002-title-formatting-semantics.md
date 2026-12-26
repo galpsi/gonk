@@ -14,7 +14,8 @@ gonk maps tags with foobar2000 title-formatting scripts. The [Title Formatting R
 Follow the reference. Where it is silent, gonk does this:
 
 **Fields**
-- A missing field prints nothing and is false. So do `$meta` and `$meta_sep` for a missing tag. The reference hints that foobar2000 prints `?`, but iPods synced with foo_dop have been seen to show an empty field, and a `?` would look like a real value. `gonk preview` marks fields that end up empty instead.
+- A missing field prints `?` and is false. So do `$meta` and `$meta_sep` for a missing tag. The reference hints at this, and an iPod synced with foo_dop has it. Put a field in brackets, such as `[%composer%]`, to print nothing instead. An iPod field without a script stays blank if its tag is missing, also as in foo_dop.
+- `%track artist%` leaves out the album artist and ` & ` at the start of the artist, so `A & B` becomes `B` on an album by `A`. The reference doesn't mention this, but the same iPod has it. Other separators, such as `feat.`, are kept.
 - Empty values count as missing, so `[ (%comment%)]` never prints `()`.
 - Tag names that differ only in case are the same tag, and their values are combined.
 - Several values are joined with `, `, as documented for `$meta`.
@@ -40,6 +41,11 @@ Follow the reference. Where it is silent, gonk does this:
 - `$year` accepts dates that start with a four-digit year, such as `1997-09-22`, and compact ones such as `19970922`. It returns nothing for other text.
 - `$directory` returns nothing when there aren't enough folders.
 - Numbers are capped at 10^18, and `$pad` and `$num` at 1000 characters, so a typo can't use up the memory.
+
+## Comparison with foo_dop
+gonk's results were compared with an iPod synced by foo_dop: 3,029 tracks, of which 2,966 had source files that hadn't changed since. This corrected an earlier version of this decision, which printed nothing for missing fields. Two differences are left as they are:
+- foo_dop leaves a field blank if its tag exists but is empty. gonk treats the tag as missing, and prints `?`.
+- foo_dop joins the values of `ALBUMARTIST` and `ALBUM ARTIST` when a file has both. gonk uses `ALBUM ARTIST`.
 
 ## Consequences
 - Most foo_dop scripts work unchanged, but some need a small edit. `%title% ['(%field%)']` becomes `%title%[ (%field%)]`.
