@@ -49,7 +49,7 @@ See what the iPod would get from your FLAC, MP3, M4A, M4B or Ogg files, without 
 uv run gonk preview song.flac --map 'album=[$year(%date%): ]%album%'
 ```
 
-`--map` can be repeated, and takes an iPod field and a [title-formatting script](docs/adr/0002-title-formatting-semantics.md).
+`--map` can be repeated, and takes an iPod field and a [title-formatting script](docs/adr/0002-title-formatting-semantics.md). As in foobar2000, a missing tag prints `?` unless it is in brackets.
 
 ## Development
 ```sh

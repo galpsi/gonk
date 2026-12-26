@@ -8,22 +8,22 @@ from gonk.tags import Tags
 from gonk.tf import Script, TitleFormatError
 
 # title tag uses %title% field since it needs to fall back to the file name.
-# $meta leaves a field empty if its tag is missing.
+# The brackets leave a field empty if its tag is missing, instead of printing ?.
 DEFAULT_SCRIPTS = {
     "title": "%title%",
-    "artist": "$meta(artist)",
-    "album": "$meta(album)",
-    "album artist": "$meta(album artist)",
-    "genre": "$meta(genre)",
-    "composer": "$meta(composer)",
-    "comment": "$meta(comment)",
-    "grouping": "$meta(grouping)",
-    "sort title": "$meta(titlesortorder)",
-    "sort artist": "$meta(artistsortorder)",
-    "sort album": "$meta(albumsortorder)",
-    "sort album artist": "$meta(albumartistsortorder)",
-    "sort composer": "$meta(composersortorder)",
-    "compilation": "$meta(itunescompilation)",
+    "artist": "[$meta(artist)]",
+    "album": "[$meta(album)]",
+    "album artist": "[$meta(album artist)]",
+    "genre": "[$meta(genre)]",
+    "composer": "[$meta(composer)]",
+    "comment": "[$meta(comment)]",
+    "grouping": "[$meta(grouping)]",
+    "sort title": "[$meta(titlesortorder)]",
+    "sort artist": "[$meta(artistsortorder)]",
+    "sort album": "[$meta(albumsortorder)]",
+    "sort album artist": "[$meta(albumartistsortorder)]",
+    "sort composer": "[$meta(composersortorder)]",
+    "compilation": "[$meta(itunescompilation)]",
 }
 
 YEAR = Script("$year(%date%)")
