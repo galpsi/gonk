@@ -4,6 +4,7 @@ Everything returned to callers is a copy, so it stays valid after the database i
 """
 
 import os
+import time
 from ctypes import POINTER, byref, cast
 from dataclasses import dataclass
 from types import TracebackType
@@ -16,6 +17,10 @@ from gonk.gpod.structs import GError, Itdb_Playlist, Itdb_Track
 from gonk.gpod.values import addresses, text
 
 MASTER_PLAYLIST_TYPE = 1  # ITDB_PL_TYPE_MPL in itdb.h
+MEDIA_TYPE_AUDIO = 1  # ITDB_MEDIATYPE_AUDIO
+NO_ARTWORK = 2
+# In seconds since 1970. The database has 32 bits for the seconds since 1904, in local time.
+LATEST_DATE = 2**32 - 2_082_844_800 - 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,20 @@ class Track:
 
 
 @dataclass(frozen=True)
+class NewTrack(Track):
+    """A track to add, with the details that only `Database.add_track` needs.
+
+    `file_type` is the name iTunes has for the format, and `modified` is in seconds since 1970.
+    """
+
+    sort_album_artist: str
+    file_type: str
+    is_variable_bitrate: bool
+    sample_rate: int
+    modified: int
+
+
+@dataclass(frozen=True)
 class Playlist:
     """A copy of one playlist. The master playlist holds the whole library."""
 
@@ -66,6 +85,9 @@ class Database:
     @classmethod
     def open(cls, mountpoint: str | os.PathLike[str]) -> Self:
         """Open the database of the iPod mounted at `mountpoint`.
+
+        The iPod keeps new plays, ratings and on-the-go playlists in files of their own. libgpod
+        adds them to the open database, but the iPod's files only change on `write`.
 
         Raises `DatabaseError` if it is missing, invalid, or only partly readable.
         """
@@ -145,6 +167,22 @@ class Database:
         """
         return take_snapshot(self._open_itdb().contents)
 
+    def add_track(self, new: NewTrack) -> int:
+        """Add a track to the library, and return its `dbid`. This doesn't copy the music file."""
+        libs = load()
+        itdb = self._open_itdb()
+        library = libs.gpod.itdb_playlist_mpl(itdb)
+        if not library:
+            raise DatabaseError("The iPod database has no library playlist")
+        track = libs.gpod.itdb_track_new()
+        for name, value in _c_fields(new).items():
+            # libgpod frees its strings with g_free, so it needs its own copy.
+            owned = libs.glib.g_strdup(value.encode()) if isinstance(value, str) else value
+            setattr(track.contents, name, owned)
+        libs.gpod.itdb_track_add(itdb, track, -1)
+        libs.gpod.itdb_playlist_add_track(library, track, -1)
+        return int(track.contents.dbid)
+
     def write(self) -> None:
         """Write the database back to where it was opened. Raises `DatabaseError` if that fails.
 
@@ -199,3 +237,46 @@ def _track(track: Itdb_Track) -> Track:
         bitrate_kbps=track.bitrate,
         size_bytes=track.size,
     )
+
+
+def _c_fields(new: NewTrack) -> dict[str, str | int]:
+    """Return the values of the C track's fields. libgpod sets the others when it adds the track."""
+    is_mp3 = new.ipod_path.endswith(".mp3")
+    texts = {
+        "title": new.title,
+        "artist": new.artist,
+        "album": new.album,
+        "albumartist": new.album_artist,
+        "genre": new.genre,
+        "composer": new.composer,
+        "comment": new.comment,
+        "grouping": new.grouping,
+        "sort_title": new.sort_title,
+        "sort_artist": new.sort_artist,
+        "sort_album": new.sort_album,
+        "sort_albumartist": new.sort_album_artist,
+        "sort_composer": new.sort_composer,
+        "ipod_path": new.ipod_path,
+        "filetype": new.file_type,
+    }
+    return {
+        **{name: value for name, value in texts.items() if value},
+        "compilation": new.compilation,
+        "year": new.year,
+        "track_nr": new.track_number,
+        "tracks": new.track_total,
+        "cd_nr": new.disc_number,
+        "cds": new.disc_total,
+        "tracklen": new.length_ms,
+        "bitrate": new.bitrate_kbps,
+        "size": new.size_bytes,
+        "samplerate": new.sample_rate,
+        "time_added": int(time.time()),
+        # One file with a wrong date shouldn't stop the others.
+        "time_modified": new.modified if 0 <= new.modified <= LATEST_DATE else 0,
+        "filetype_marker": int.from_bytes(b"MP3 " if is_mp3 else b"M4A ", "big"),
+        "type1": new.is_variable_bitrate,
+        "type2": is_mp3,
+        "mediatype": MEDIA_TYPE_AUDIO,
+        "has_artwork": NO_ARTWORK,
+    }

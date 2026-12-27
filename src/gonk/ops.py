@@ -5,8 +5,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from gonk import backup
+from gonk.add import Added, AddError, add_music
 from gonk.backup import Backup, BackupError
 from gonk.device import read_ipod_ids
+from gonk.edit import EditError
 from gonk.gpod import DatabaseError, LibgpodNotFoundError, Playlist, Track
 from gonk.ipod_copy import open_ipod
 from gonk.mapping import MappedTrack, MappingError, TagMapping
@@ -111,6 +113,31 @@ def restore(
             message += f". What was on the iPod is backed up as {previous.name}"
         raise OperationError(message) from error
     return Restored(chosen, True, previous)
+
+
+def add(
+    mountpoint: str | os.PathLike[str],
+    files: list[str],
+    mapping: TagMapping,
+    *,
+    dry_run: bool = False,
+) -> Added:
+    """Add music files to an iPod. Songs it already has are skipped.
+
+    The database is backed up first. Raises `OperationError` if anything fails.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return add_music(mountpoint, files, mapping, dry_run=dry_run)
+    except (
+        AddError,
+        BackupError,
+        DatabaseError,
+        EditError,
+        LibgpodNotFoundError,
+        OSError,
+    ) as error:
+        raise OperationError(str(error)) from error
 
 
 def create_mapping(scripts: Mapping[str, str]) -> TagMapping:

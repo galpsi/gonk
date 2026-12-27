@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from gonk.backup import (
     DATABASE,
     Backup,
+    BackupError,
     State,
     install,
     read_state,
@@ -26,7 +27,7 @@ Change = Callable[[Database], TrackChanges]
 
 
 class EditError(Exception):
-    """A change was refused, and the iPod is as it was."""
+    """A change was refused or failed. The message says so if the iPod may already have it."""
 
 
 def edit(
@@ -47,16 +48,28 @@ def edit(
         return None
     ipod_ids = read_ipod_ids(mountpoint)
     backup = save_backup(ipod_ids[0] if ipod_ids else "", current, is_automatic=True)
-    install(mountpoint, new, current)
+    try:
+        install(mountpoint, new, current)
+    except (BackupError, OSError) as error:
+        if not _may_have(mountpoint, new):
+            raise
+        raise EditError(
+            f"{error}. The iPod may already have the change. "
+            f"What was on it before is backed up as {backup.name}"
+        ) from error
     return backup
 
 
-def _change_copy(copy: Path, change: Change) -> State:
-    """Change the database in a copy, check the result, and return the new files.
+def _may_have(mountpoint: str | os.PathLike[str], new: State) -> bool:
+    """Return whether an iPod has the new database, or can't be read to find out."""
+    try:
+        return read_state(mountpoint).get(DATABASE) == new[DATABASE]
+    except (BackupError, OSError):
+        return True
 
-    libgpod adds the play counts and on-the-go playlists to the database, so the database is the
-    only new file.
-    """
+
+def _change_copy(copy: Path, change: Change) -> State:
+    """Change the database in a copy, check the result, and return the new files."""
     with Database.open(copy) as db:
         if db.generation not in WRITABLE_GENERATIONS:
             raise EditError(
@@ -65,11 +78,14 @@ def _change_copy(copy: Path, change: Change) -> State:
             )
         if lost := lost_text(read_state(copy)[DATABASE]):
             raise EditError(f"The database has damaged text that would get lost, such as {lost[0]}")
+        # Opening the database added the iPod's new plays, so `before` already has them.
         before = db.snapshot()
         changes = change(db)
         intended = db.snapshot()
         db.write()
 
+    # The database now includes the play counts and on-the-go playlists. Keeping their files would
+    # count the plays twice.
     new = {DATABASE: read_state(copy)[DATABASE]}
     write_state(copy, new)
     with Database.open(copy) as db:

@@ -625,3 +625,31 @@ def test_ipod_without_a_database(library: Path) -> None:
     (library / ITUNES / "iTunesDB").unlink()
     with pytest.raises(EditError, match="gonk restore"):
         edit(library, change_nothing)
+
+
+@pytest.mark.parametrize("error", [OSError(errno.EIO, "Input/output error"), None])
+def test_ipod_unplugged_during_the_change(
+    library: Path, monkeypatch: pytest.MonkeyPatch, error: OSError | None
+) -> None:
+    """If gonk can't tell what is on the iPod, the error names the backup.
+
+    The iPod can stop answering, or its folder can disappear.
+    """
+
+    def fail(*_: object) -> None:
+        """Fail as if the iPod were gone."""
+        raise error or OSError(errno.ENOENT, "No such file or directory")
+
+    def unplug(*_: object) -> None:
+        """Make every later read fail too."""
+        if error:
+            monkeypatch.setattr("gonk.edit.read_state", fail)
+        else:
+            shutil.rmtree(library / "iPod_Control")
+        fail()
+
+    monkeypatch.setattr("gonk.edit.install", unplug)
+    with pytest.raises(EditError, match="may already have the change") as raised:
+        edit(library, rename_first)
+    [saved] = backup.list_backups([])
+    assert str(raised.value).endswith(f"backed up as {saved.name}")

@@ -24,9 +24,17 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It drops text with a broken character, such as half an emoji. If a title was only cut off at the end, it keeps the rest. | Refuses to change the database if readable text would be lost | test |
 | It sets `transferred` on every track it reads. New tracks don't have it. | Doesn't compare it | test |
 
+## Adding a track
+| What libgpod does | What gonk does | Known from |
+|---|---|---|
+| `itdb_track_add` gives the track its `dbid`, and sets two unknown fields (`unk126`, `unk144`) from the name of the file type. The names have to be the ones iTunes uses, such as `MPEG audio file`. | Uses those names | test |
+| It doesn't put the track in the library playlist. | Adds it there too | test |
+| It doesn't set the file size, the dates, `type1` and `type2` (MP3 or not, variable bitrate), or that there is no artwork. | Fills them in as foo_dop does | test, real databases |
+
 ## Writing a database
 | What libgpod does | What gonk does | Known from |
 |---|---|---|
+| It stores dates as 32-bit seconds since 1904, so one after early 2040 comes back as another date. | Leaves out a new song's file date if it is before 1970 or doesn't fit | test |
 | It makes no backup, and doesn't check the result. | Does both ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) | source |
 | `itdb_write` also renames `Play Counts` to `Play Counts.bak`, and deletes `OTGPlaylistInfo`, `iTunesShuffle` and `iTunesStats`. | Only calls it on a copy | source |
 | It deletes only the first on-the-go file, and leaves `OTGPlaylistInfo_1` and later ones to the iPod. | Removes them all, after a backup | test |

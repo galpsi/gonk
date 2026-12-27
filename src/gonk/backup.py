@@ -93,15 +93,15 @@ def save_backup(ipod_id: str, state: State, *, is_automatic: bool = False) -> Ba
     unfinished = Path(tempfile.mkdtemp(prefix=".unfinished-", dir=parent))
     try:
         for name, data in state.items():
-            _write_checked(unfinished / name, data)
+            write_checked(unfinished / name, data)
         checksums = {name: _checksum(data) for name, data in state.items()}
         details = {"created": created, "is_automatic": is_automatic, "checksums": checksums}
-        _write_checked(unfinished / "backup.json", json.dumps(details, indent=2).encode())
-        _sync_folder(unfinished)
+        write_checked(unfinished / "backup.json", json.dumps(details, indent=2).encode())
+        sync_folder(unfinished)
         folder = unfinished.rename(_free_name(parent, created))
         # The folders above may be new too.
         for path in (parent, *parent.parents[:3]):
-            _sync_folder(path)
+            sync_folder(path)
     except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise
@@ -176,7 +176,7 @@ def install(mountpoint: str | os.PathLike[str], new: State, expected: State) -> 
     try:
         # Everything that can run out of space happens before anything is replaced.
         for name, data in new.items():
-            _write_checked(folder / (name + NEW), data)
+            write_checked(folder / (name + NEW), data)
         if read_state(mountpoint) != expected:
             raise BackupError("The iPod's database changed in the meantime, so gonk left it alone")
         try:
@@ -185,18 +185,18 @@ def install(mountpoint: str | os.PathLike[str], new: State, expected: State) -> 
                 moved_aside.append(name)
             # FAT32 can write renames in any order, so the syncs keep the old play counts from
             # ending up next to the new database if the iPod is unplugged.
-            _sync_folder(folder)
+            sync_folder(folder)
             (folder / (DATABASE + NEW)).replace(folder / DATABASE)
         except BaseException:
             for name in moved_aside:
                 with suppress(OSError):
                     (folder / (name + OLD)).rename(folder / name)
             raise
-        _sync_folder(folder)
+        sync_folder(folder)
         _delete_temporary(folder, OLD)
         for name in new.keys() - {DATABASE}:
             (folder / (name + NEW)).replace(folder / name)
-        _sync_folder(folder)
+        sync_folder(folder)
     finally:
         # Files that couldn't be put back keep their temporary name, so they aren't lost.
         with suppress(OSError):
@@ -225,7 +225,7 @@ def _free_name(parent: Path, created: float) -> Path:
     return path
 
 
-def _write_checked(path: Path, data: bytes) -> None:
+def write_checked(path: Path, data: bytes) -> None:
     """Write a file all the way to the disk, then read it back and compare."""
     with path.open("wb") as file:
         file.write(data)
@@ -237,7 +237,7 @@ def _write_checked(path: Path, data: bytes) -> None:
         raise BackupError(f"{path.name} was not written correctly")
 
 
-def _sync_folder(folder: Path) -> None:
+def sync_folder(folder: Path) -> None:
     """Make sure renamed files are on the disk, in case the iPod is unplugged."""
     descriptor = os.open(folder, os.O_RDONLY)
     try:
