@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from gonk import backup
 from gonk.backup import Backup, BackupError
 from gonk.device import read_ipod_ids
-from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist, Track
+from gonk.gpod import DatabaseError, LibgpodNotFoundError, Playlist, Track
+from gonk.ipod_copy import open_ipod
 from gonk.mapping import MappedTrack, MappingError, TagMapping
 from gonk.tags import TagError, read_tags
 
@@ -32,9 +33,9 @@ def read_library(mountpoint: str | os.PathLike[str]) -> Library:
     """
     _check_mountpoint(mountpoint)
     try:
-        with Database.open(mountpoint) as db:
+        with open_ipod(mountpoint) as db:
             return Library(db.name, db.playlists(), db.tracks())
-    except (DatabaseError, LibgpodNotFoundError) as error:
+    except (BackupError, DatabaseError, LibgpodNotFoundError, OSError) as error:
         raise OperationError(str(error)) from error
 
 

@@ -4,7 +4,6 @@ ADR 0003 explains the design.
 """
 
 import os
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,8 +17,9 @@ from gonk.backup import (
     save_backup,
     write_state,
 )
-from gonk.device import DEVICE_FOLDER, WRITABLE_GENERATIONS, read_ipod_ids
+from gonk.device import WRITABLE_GENERATIONS, read_ipod_ids
 from gonk.gpod import Database, TrackChanges, has_other_changes, lost_text
+from gonk.ipod_copy import copy_ipod
 
 # Changes an open database, and returns which tracks it meant to add, edit and remove.
 Change = Callable[[Database], TrackChanges]
@@ -41,7 +41,7 @@ def edit(
     if DATABASE not in current:
         raise EditError("The iPod has no database. Put one back with gonk restore")
     with TemporaryDirectory(prefix="gonk-") as folder:
-        _copy_ipod(Path(mountpoint), current, Path(folder))
+        copy_ipod(mountpoint, current, folder)
         new = _change_copy(Path(folder), change)
     if dry_run:
         return None
@@ -49,13 +49,6 @@ def edit(
     backup = save_backup(ipod_ids[0] if ipod_ids else "", current, is_automatic=True)
     install(mountpoint, new, current)
     return backup
-
-
-def _copy_ipod(mountpoint: Path, state: State, copy: Path) -> None:
-    """Make a folder that libgpod takes for the iPod, without the music."""
-    write_state(copy, state)
-    if (mountpoint / DEVICE_FOLDER).is_dir():
-        shutil.copytree(mountpoint / DEVICE_FOLDER, copy / DEVICE_FOLDER)
 
 
 def _change_copy(copy: Path, change: Change) -> State:

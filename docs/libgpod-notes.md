@@ -14,6 +14,8 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 |---|---|---|
 | It can return a database and an error together, with playlists missing. The error can point at freed memory. | Refuses the database, and doesn't read the error | test |
 | It gives no error for a file that is empty or isn't an iTunesDB. | Uses its own message | test |
+| It rejects the whole database if `OTGPlaylistInfo` is empty or damaged. A Mini 2nd gen had an empty `OTGPlaylistInfo` after its on-the-go playlist was deleted. | Opens a copy without empty files, numbers the other playlists again, and names a damaged file | test, real iPod |
+| It ignores an empty or damaged `Play Counts`, without an error. | Nothing. The backup has the file | test |
 | It adds `Play Counts` to the tracks in memory. | Compares after this step, and lets the write remove the file | test |
 | It adds new skips from `Play Counts`, but not their dates. It only reads skips if each entry has at least 28 bytes. Those of the 4th gen and Mini have 20. | Nothing. The backup has the file ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) | source |
 | When the iPod has another rating for a track, it moves the old one to `app_rating`. | Nothing | source |
