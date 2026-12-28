@@ -13,7 +13,7 @@ from pathlib import Path
 
 from gonk.audio import AudioError, read_audio
 from gonk.backup import Backup, State, read_state, sync_folder, write_checked
-from gonk.edit import edit
+from gonk.edit import Change, edit
 from gonk.errors import GonkError
 from gonk.gpod import Database, NewTrack, Track, TrackChanges
 from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
@@ -60,6 +60,28 @@ def add_music(
     again. Raises `AddError`, or any of the errors of `edit`.
     """
     left_out = _unread_playlists(read_state(mountpoint))
+    new, skipped, missing = _sort_files(mountpoint, sources, mapping)
+    if not new:
+        return Added([], skipped, missing, [], None)
+    tracks = list(new.values())
+    _check_space(mountpoint, tracks)
+
+    def change(db: Database) -> TrackChanges:
+        """Add the tracks to the database."""
+        return TrackChanges(added=frozenset([db.add_track(track) for track in tracks]))
+
+    edit(mountpoint, change, dry_run=True)
+    backup = None if dry_run else _copy_and_edit(mountpoint, new, change)
+    return Added(tracks, skipped, missing, left_out, backup)
+
+
+def _sort_files(
+    mountpoint: str | os.PathLike[str], sources: list[str], mapping: TagMapping
+) -> tuple[dict[str, NewTrack], list[str], list[str]]:
+    """Read music files, and compare them with the songs on the iPod.
+
+    Returns the new tracks by source file, and then the `skipped` and `missing` files of `Added`.
+    """
     with open_ipod(mountpoint) as db:
         known: list[Track] = list(db.tracks())
     folders = _music_folders(Path(mountpoint))
@@ -75,19 +97,16 @@ def add_music(
             skipped.append(source)
         else:
             missing.append(source)
-    tracks = list(new.values())
-    if not tracks:
-        return Added([], skipped, missing, [], None)
+    return new, skipped, missing
 
-    _check_space(mountpoint, tracks)
 
-    def change(db: Database) -> TrackChanges:
-        """Add the tracks to the database."""
-        return TrackChanges(added=frozenset([db.add_track(track) for track in tracks]))
+def _copy_and_edit(
+    mountpoint: str | os.PathLike[str], new: dict[str, NewTrack], change: Change
+) -> Backup | None:
+    """Copy new music to the iPod, then change its database, and return the backup.
 
-    edit(mountpoint, change, dry_run=True)
-    if dry_run:
-        return Added(tracks, skipped, missing, left_out, None)
+    If this fails, the copied files are deleted again.
+    """
     created: list[NewTrack] = []
     try:
         for source, track in new.items():
@@ -96,13 +115,12 @@ def add_music(
             target.touch(exist_ok=False)
             created.append(track)
             _copy(source, track, target)
-        for folder in {_on_disk(mountpoint, track).parent for track in tracks}:
+        for folder in {_on_disk(mountpoint, track).parent for track in created}:
             sync_folder(folder)
-        backup = edit(mountpoint, change)
+        return edit(mountpoint, change)
     except BaseException:
         _delete_unlisted(mountpoint, created)
         raise
-    return Added(tracks, skipped, missing, left_out, backup)
 
 
 def _new_track(source: str, mapping: TagMapping, ipod_path: str) -> NewTrack:
