@@ -34,7 +34,7 @@ NOT_KEPT = {
 
 YES_OR_NO_RULE = 8  # ITDB_SPLAT_NONE in itdb.h
 
-Fields = dict[str, Any]
+Record = dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -50,8 +50,8 @@ class TrackChanges:
 class Snapshot:
     """A database's tracks by `dbid`, and its playlists in order, with tracks as `dbid`s."""
 
-    tracks: dict[int, Fields]
-    playlists: list[Fields]
+    tracks: dict[int, Record]
+    playlists: list[Record]
 
     def without(self, track_ids: frozenset[int]) -> "Snapshot":
         """Leave out some tracks, also from the playlists."""
@@ -105,9 +105,9 @@ def take_snapshot(itdb: Itdb_iTunesDB) -> Snapshot:
     )
 
 
-def _fields(struct: Structure, skip: set[str]) -> Fields:
+def _fields(struct: Structure, skip: set[str]) -> Record:
     """Copy the numbers and strings of a C structure."""
-    values: Fields = {}
+    values: Record = {}
     for name, kind, *_ in struct._fields_:
         if name in skip or name in NOT_KEPT or name.startswith("reserved"):
             continue
@@ -116,7 +116,7 @@ def _fields(struct: Structure, skip: set[str]) -> Fields:
     return values
 
 
-def _track(track: Itdb_Track) -> Fields:
+def _track(track: Itdb_Track) -> Record:
     """Copy a track and its chapters."""
     fields = _fields(track, {"chapterdata", "artwork"})
     fields["checked"] = bool(track.checked)  # libgpod writes any other number as 1
@@ -131,7 +131,7 @@ def _track(track: Itdb_Track) -> Fields:
     return fields
 
 
-def _playlist(playlist: Itdb_Playlist, tracks: dict[int, Fields]) -> Fields:
+def _playlist(playlist: Itdb_Playlist, tracks: dict[int, Record]) -> Record:
     """Copy a playlist, its tracks and its smart playlist rules."""
     fields = _fields(playlist, {"members", "splpref", "splrules"})
     fields["id"] = playlist.id
@@ -152,7 +152,7 @@ def _playlist(playlist: Itdb_Playlist, tracks: dict[int, Fields]) -> Fields:
     return fields
 
 
-def _rule(rule: Itdb_SPLRule) -> Fields:
+def _rule(rule: Itdb_SPLRule) -> Record:
     """Copy a smart playlist rule, with the values it doesn't use as libgpod writes them.
 
     For yes-or-no rules, libgpod also clears the main value. That may matter, so it still counts
