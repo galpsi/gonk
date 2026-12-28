@@ -13,11 +13,12 @@ from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4
 
 from gonk.add import Added, AddError, add_music
-from gonk.backup import list_backups, write_checked
+from gonk.backup import list_backups
 from gonk.cli import main
 from gonk.edit import EditError, edit
 from gonk.gpod import Database, DatabaseError
 from gonk.gpod.snapshot import Snapshot
+from gonk.ipod_files import write_checked
 from gonk.mapping import TagMapping
 
 ITUNES = "iPod_Control/iTunes"
@@ -261,7 +262,7 @@ def test_failure_after_the_database_was_replaced(
     ipod: Path, mp3: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Music that the database already lists is kept, and the error says how to undo it."""
-    monkeypatch.setattr("gonk.backup._delete_temporary", fail)
+    monkeypatch.setattr("gonk.ipod_files._delete_temporary", fail)
     with pytest.raises(EditError, match="may already have the change") as error:
         add_music(ipod, [str(mp3)], PLAIN)
     [saved] = list_backups([])

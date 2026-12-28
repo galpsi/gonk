@@ -8,20 +8,12 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gonk.backup import (
-    DATABASE,
-    Backup,
-    BackupError,
-    State,
-    install,
-    read_state,
-    save_backup,
-    write_state,
-)
+from gonk.backup import Backup, save_backup
 from gonk.device import WRITABLE_GENERATIONS, read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Database, TrackChanges, has_other_changes, lost_text
 from gonk.ipod_copy import copy_ipod
+from gonk.ipod_files import DATABASE, IpodFileError, State, install, read_state, write_state
 
 # Changes an open database, and returns which tracks it meant to add, edit and remove.
 Change = Callable[[Database], TrackChanges]
@@ -37,7 +29,7 @@ def edit(
     """Make a change to an iPod's database, and return a backup of what it replaced.
 
     With `dry_run`, the change is made and checked, but the iPod is only read, and there is no
-    backup. Raises `EditError`, `BackupError`, `DatabaseError` or `OSError` if anything fails.
+    backup. Raises `EditError`, `IpodFileError`, `DatabaseError` or `OSError` if anything fails.
     """
     current = read_state(mountpoint)
     if DATABASE not in current:
@@ -51,7 +43,7 @@ def edit(
     backup = save_backup(ipod_ids[0] if ipod_ids else "", current, is_automatic=True)
     try:
         install(mountpoint, new, current)
-    except (BackupError, OSError) as error:
+    except (IpodFileError, OSError) as error:
         if not _may_have(mountpoint, new):
             raise
         raise EditError(
@@ -65,7 +57,7 @@ def _may_have(mountpoint: str | os.PathLike[str], new: State) -> bool:
     """Return whether an iPod has the new database, or can't be read to find out."""
     try:
         return read_state(mountpoint).get(DATABASE) == new[DATABASE]
-    except (BackupError, OSError):
+    except (IpodFileError, OSError):
         return True
 
 

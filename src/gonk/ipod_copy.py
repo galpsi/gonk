@@ -7,9 +7,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gonk.backup import State, read_state, write_state
 from gonk.device import DEVICE_FOLDER
 from gonk.gpod import Database, DatabaseError
+from gonk.ipod_files import State, read_state, write_state
 
 PLAYLIST = "OTGPlaylistInfo"
 # What a playlist file starts with. The iPod's processor decides the byte order.
@@ -18,7 +18,7 @@ PLAYLIST_STARTS = (b"mhpo", b"ophm")
 
 @contextmanager
 def open_ipod(mountpoint: str | os.PathLike[str]) -> Iterator[Database]:
-    """Open an iPod's database for reading. Raises `DatabaseError`, `BackupError` or `OSError`."""
+    """Open an iPod's database for reading. Raises `DatabaseError`, `IpodFileError` or `OSError`."""
     state = read_state(mountpoint)
     if readable_files(state) == state:
         with Database.open(mountpoint) as db:

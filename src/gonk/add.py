@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gonk.audio import AudioError, read_audio
-from gonk.backup import Backup, State, read_state, sync_folder, write_checked
+from gonk.backup import Backup
 from gonk.edit import Change, edit
 from gonk.errors import GonkError
 from gonk.gpod import Database, NewTrack, Track, TrackChanges
 from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
+from gonk.ipod_files import State, read_state, sync_folder, write_checked
 from gonk.mapping import TagMapping
 from gonk.tags import TagError, read_tags
 

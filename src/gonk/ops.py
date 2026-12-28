@@ -11,6 +11,7 @@ from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
+from gonk.ipod_files import install, read_state
 from gonk.mapping import MappedTrack, MappingError, TagMapping
 from gonk.tags import TagError, read_tags
 
@@ -54,7 +55,7 @@ def back_up(mountpoint: str | os.PathLike[str]) -> Backup:
     _check_mountpoint(mountpoint)
     try:
         ipod_ids = read_ipod_ids(mountpoint)
-        return backup.save_backup(_main_id(ipod_ids), backup.read_state(mountpoint))
+        return backup.save_backup(_main_id(ipod_ids), read_state(mountpoint))
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
@@ -101,12 +102,12 @@ def restore(
     try:
         ipod_ids = read_ipod_ids(mountpoint)
         chosen = backup.find_backup(ipod_ids, name)
-        new, current = backup.load_state(chosen), backup.read_state(mountpoint)
+        new, current = backup.load_state(chosen), read_state(mountpoint)
         if new == current or dry_run:
             return Restored(chosen, new != current, None)
         if current:
             previous = backup.save_backup(_main_id(ipod_ids), current, is_automatic=True)
-        backup.install(mountpoint, new, current)
+        install(mountpoint, new, current)
     except (GonkError, OSError) as error:
         message = str(error)
         if previous:

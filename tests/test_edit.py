@@ -10,7 +10,6 @@ from conftest import add_tracks, writing_functions
 from test_ls import files_in
 
 from gonk import backup
-from gonk.backup import BackupError, read_state
 from gonk.edit import EditError, edit
 from gonk.gpod import Database, DatabaseError, TrackChanges
 from gonk.gpod.raw import lost_text
@@ -23,6 +22,7 @@ from gonk.gpod.structs import (
     Itdb_Track,
 )
 from gonk.gpod.values import addresses, text
+from gonk.ipod_files import IpodFileError, read_state
 
 ITUNES = "iPod_Control/iTunes"
 NO_CHANGES = TrackChanges()
@@ -565,7 +565,7 @@ def test_database_changed_by_another_program(library: Path) -> None:
         return rename_first(db)
 
     before = snapshot(library)
-    with pytest.raises(BackupError, match="changed in the meantime"):
+    with pytest.raises(IpodFileError, match="changed in the meantime"):
         edit(library, change)
     assert snapshot(library).tracks.keys() == before.tracks.keys()
     assert "Play Counts" in read_state(library)
