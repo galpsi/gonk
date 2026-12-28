@@ -18,13 +18,13 @@ MAX_WIDTH = 1000
 
 FALSE = Value("", False)
 
-Call = Callable[[list[Value], Fields], Value]
+Implementation = Callable[[list[Value], Fields], Value]
 
 
 class Function(NamedTuple):
     """A function, and how many arguments it accepts."""
 
-    call: Call
+    call: Implementation
     arg_counts: Container[int]
 
 
@@ -201,7 +201,7 @@ def _filename(path: str) -> str:
     return name.rpartition(".")[0] or name
 
 
-def _on_text(change: Callable[..., str]) -> Call:
+def _on_text(change: Callable[..., str]) -> Implementation:
     """Wrap a function that only needs its arguments' text.
 
     The result is true if any argument is, so [$add(%rating%,1)] prints only with a rating.
@@ -216,7 +216,7 @@ def _on_text(change: Callable[..., str]) -> Call:
     return call
 
 
-def _on_numbers(change: Callable[[int, int], int]) -> Call:
+def _on_numbers(change: Callable[[int, int], int]) -> Implementation:
     """Wrap arithmetic on two numbers, applying it from left to right when there are more."""
 
     def step(a: int, b: int) -> int:

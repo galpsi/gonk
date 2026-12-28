@@ -1,8 +1,9 @@
 """What gonk needs to know about an iPod itself, apart from its library."""
 
-import os
 import re
 from pathlib import Path
+
+from gonk.types import StrPath
 
 DEVICE_FOLDER = "iPod_Control/Device"
 
@@ -15,7 +16,7 @@ MAX_CHANNELS = 2
 MAX_BITS_PER_SAMPLE = 16
 
 
-def read_ipod_ids(mountpoint: str | os.PathLike[str]) -> list[str]:
+def read_ipod_ids(mountpoint: StrPath) -> list[str]:
     """Return the IDs that no other iPod has, best first. The list is empty if there are none."""
     try:
         text = Path(mountpoint, DEVICE_FOLDER, "SysInfo").read_text(errors="replace")

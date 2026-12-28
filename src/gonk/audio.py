@@ -1,6 +1,5 @@
 """Read what an iPod needs to know about a music file besides its tags."""
 
-import os
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -12,6 +11,8 @@ from mutagen.mp4 import MP4
 from mutagen.mp4._atom import Atoms
 
 from gonk.device import MAX_BITS_PER_SAMPLE, MAX_CHANNELS, MAX_SAMPLE_RATE
+from gonk.errors import GonkError
+from gonk.types import StrPath
 
 
 class AudioFormat(Enum):
@@ -27,7 +28,7 @@ class AudioFormat(Enum):
         return ".mp3" if self is AudioFormat.MP3 else ".m4a"
 
 
-class AudioError(Exception):
+class AudioError(GonkError):
     """An iPod can't play a file, or the file couldn't be read."""
 
 
@@ -44,7 +45,7 @@ class AudioDetails:
     modified: int
 
 
-def read_audio(path: str | os.PathLike[str]) -> AudioDetails:
+def read_audio(path: StrPath) -> AudioDetails:
     """Read the details of a music file. Raises `AudioError` if an iPod can't play it."""
     try:
         audio = mutagen.File(path)
@@ -79,7 +80,7 @@ def read_audio(path: str | os.PathLike[str]) -> AudioDetails:
     )
 
 
-def _has_video(path: str | os.PathLike[str]) -> bool:
+def _has_video(path: StrPath) -> bool:
     """Return whether an MP4 file has a video track. mutagen only describes the audio."""
     with open(path, "rb") as file:
         tracks = Atoms(file)[b"moov"].findall(b"trak")

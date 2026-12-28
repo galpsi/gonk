@@ -3,40 +3,31 @@
 ADR 0003 explains the design.
 """
 
-import os
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gonk.backup import (
-    DATABASE,
-    Backup,
-    BackupError,
-    State,
-    install,
-    read_state,
-    save_backup,
-    write_state,
-)
+from gonk.backup import Backup, save_backup
 from gonk.device import WRITABLE_GENERATIONS, read_ipod_ids
+from gonk.errors import GonkError
 from gonk.gpod import Database, TrackChanges, has_other_changes, lost_text
 from gonk.ipod_copy import copy_ipod
+from gonk.ipod_files import DATABASE, IpodFileError, State, install, read_state, write_state
+from gonk.types import StrPath
 
 # Changes an open database, and returns which tracks it meant to add, edit and remove.
 Change = Callable[[Database], TrackChanges]
 
 
-class EditError(Exception):
+class EditError(GonkError):
     """A change was refused or failed. The message says so if the iPod may already have it."""
 
 
-def edit(
-    mountpoint: str | os.PathLike[str], change: Change, *, dry_run: bool = False
-) -> Backup | None:
+def edit(mountpoint: StrPath, change: Change, *, dry_run: bool = False) -> Backup | None:
     """Make a change to an iPod's database, and return a backup of what it replaced.
 
     With `dry_run`, the change is made and checked, but the iPod is only read, and there is no
-    backup. Raises `EditError`, `BackupError`, `DatabaseError` or `OSError` if anything fails.
+    backup. Raises `EditError`, `IpodFileError`, `DatabaseError` or `OSError` if anything fails.
     """
     current = read_state(mountpoint)
     if DATABASE not in current:
@@ -46,11 +37,10 @@ def edit(
         new = _change_copy(Path(folder), change)
     if dry_run:
         return None
-    ipod_ids = read_ipod_ids(mountpoint)
-    backup = save_backup(ipod_ids[0] if ipod_ids else "", current, is_automatic=True)
+    backup = save_backup(read_ipod_ids(mountpoint), current, is_automatic=True)
     try:
         install(mountpoint, new, current)
-    except (BackupError, OSError) as error:
+    except (IpodFileError, OSError) as error:
         if not _may_have(mountpoint, new):
             raise
         raise EditError(
@@ -60,11 +50,11 @@ def edit(
     return backup
 
 
-def _may_have(mountpoint: str | os.PathLike[str], new: State) -> bool:
+def _may_have(mountpoint: StrPath, new: State) -> bool:
     """Return whether an iPod has the new database, or can't be read to find out."""
     try:
         return read_state(mountpoint).get(DATABASE) == new[DATABASE]
-    except (BackupError, OSError):
+    except (IpodFileError, OSError):
         return True
 
 

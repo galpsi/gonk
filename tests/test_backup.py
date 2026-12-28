@@ -1,42 +1,15 @@
 import errno
 import json
-import os
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 from conftest import add_tracks
-from test_ls import files_in
+from helpers import ITUNES, NEW, OLD, fail_on_call, files_in, names, put
 
-from gonk import backup
-from gonk.backup import BackupError, State
+from gonk import backup, ipod_files
 from gonk.cli import main
 from gonk.device import read_ipod_ids
 from gonk.gpod import Database
-
-ITUNES = "iPod_Control/iTunes"
-OLD: State = {"iTunesDB": b"mhbd old", "Play Counts": b"old plays", "OTGPlaylistInfo": b"old list"}
-NEW: State = {
-    "iTunesDB": b"mhbd new",
-    "Play Counts": b"new plays",
-    "OTGPlaylistInfo_1": b"new list",
-}
-
-
-def put(mountpoint: Path, state: State) -> None:
-    """Make these the only files in an iPod's database folder."""
-    folder = mountpoint / ITUNES
-    folder.mkdir(parents=True, exist_ok=True)
-    for path in folder.iterdir():
-        path.unlink()
-    for name, data in state.items():
-        (folder / name).write_bytes(data)
-
-
-def names(mountpoint: Path) -> set[str]:
-    """Return the names of the files in an iPod's database folder."""
-    return {path.name for path in (mountpoint / ITUNES).iterdir()}
 
 
 @pytest.fixture
@@ -82,10 +55,10 @@ def test_backup_and_restore_a_real_database(fake_ipod: Path) -> None:
     (fake_ipod / "iPod_Control/Device/SysInfo").write_text("FirewireGuid: 0x1\n")
     add_tracks(fake_ipod, [{"title": "One"}], "Favourites")
     assert main(["backup", str(fake_ipod)]) == 0
-    before = backup.read_state(fake_ipod)
+    before = ipod_files.read_state(fake_ipod)
     add_tracks(fake_ipod, [{"title": "Two"}], "More")
     assert main(["restore", str(fake_ipod)]) == 0
-    assert backup.read_state(fake_ipod) == before
+    assert ipod_files.read_state(fake_ipod) == before
     with Database.open(fake_ipod) as db:
         assert [track.title for track in db.tracks()] == ["One"]
 
@@ -110,13 +83,13 @@ def test_works_without_libgpod(ipod: Path) -> None:
     assert main(["backup", str(ipod)]) == 0
     put(ipod, NEW)
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 def test_backups_made_in_the_same_second(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A backup never replaces another one."""
     monkeypatch.setattr("time.time", lambda: 1_800_000_000.0)
-    first, second = backup.save_backup("id", OLD), backup.save_backup("id", NEW)
+    first, second = backup.save_backup(["id"], OLD), backup.save_backup(["id"], NEW)
     assert second.folder.name == f"{first.folder.name}_2"
     assert backup.load_state(first) == OLD
 
@@ -130,14 +103,14 @@ def test_interrupted_backup_is_not_listed(monkeypatch: pytest.MonkeyPatch, data_
 
     monkeypatch.setattr("os.fsync", fail)
     with pytest.raises(OSError, match="No space"):
-        backup.save_backup("id", OLD)
+        backup.save_backup(["id"], OLD)
     assert list((data_home / "gonk/backups/id").iterdir()) == []
 
 
 def test_folders_that_are_not_backups(data_home: Path) -> None:
     """Unfinished and unreadable backups are left out of the list."""
     parent = data_home / "gonk/backups/id"
-    good = backup.save_backup("id", OLD)
+    good = backup.save_backup(["id"], OLD)
     details = (good.folder / "backup.json").read_text()
     for name, text in [(".unfinished-a", details), ("broken", "{"), ("other", "{}")]:
         (parent / name).mkdir()
@@ -150,7 +123,7 @@ def test_relative_data_home_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path
     """Without a usable XDG_DATA_HOME, backups go to ~/.local/share."""
     monkeypatch.setenv("XDG_DATA_HOME", "relative")
     monkeypatch.setenv("HOME", str(tmp_path))
-    saved = backup.save_backup("id", OLD)
+    saved = backup.save_backup(["id"], OLD)
     assert saved.folder.parent == tmp_path / ".local/share/gonk/backups/id"
 
 
@@ -162,7 +135,7 @@ def test_restore_replaces_every_file(ipod: Path, capsys: pytest.CaptureFixture[s
     assert main(["backup", str(ipod)]) == 0
     put(ipod, {**NEW, "iTunesPrefs": b"keep"})
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
     assert names(ipod) == {*OLD, "iTunesPrefs"}
     assert "won't play" in capsys.readouterr().out
 
@@ -177,10 +150,10 @@ def test_restore_can_be_undone(ipod: Path, capsys: pytest.CaptureFixture[str]) -
 
     assert main(["restore", str(ipod)]) == 0
     assert "already matches" in capsys.readouterr().out
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
     assert main(["restore", str(ipod), "--from", automatic.name]) == 0
-    assert backup.read_state(ipod) == NEW
+    assert ipod_files.read_state(ipod) == NEW
 
 
 def test_restore_uses_the_newest_backup(ipod: Path) -> None:
@@ -190,7 +163,7 @@ def test_restore_uses_the_newest_backup(ipod: Path) -> None:
     main(["backup", str(ipod)])
     put(ipod, {"iTunesDB": b"mhbd newest"})
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == NEW
+    assert ipod_files.read_state(ipod) == NEW
 
 
 def test_restore_when_the_database_is_missing(
@@ -201,7 +174,7 @@ def test_restore_when_the_database_is_missing(
     put(ipod, {})
     capsys.readouterr()
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
     assert "undo" not in capsys.readouterr().out
 
 
@@ -249,13 +222,13 @@ def test_list_marks_automatic_backups(ipod: Path, capsys: pytest.CaptureFixture[
 
 def test_other_ipods_backups_are_not_used(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A backup of another iPod can't be restored, even by name."""
-    other = backup.save_backup("another", NEW)
+    other = backup.save_backup(["another"], NEW)
     assert main(["restore", str(ipod)]) == 1
     assert "There are no backups" in capsys.readouterr().err
     assert main(["restore", str(ipod), "--from", other.name]) == 1
     assert main(["restore", str(ipod), "--from", f"../{other.name}"]) == 1
     assert "no backup named" in capsys.readouterr().err
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 def test_ipod_without_an_id(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -267,7 +240,7 @@ def test_ipod_without_an_id(ipod: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert "--from" in capsys.readouterr().err
     [saved] = backup.list_backups([])
     assert main(["restore", str(ipod), "--from", saved.name]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 def test_ipod_that_lost_its_id(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -281,7 +254,7 @@ def test_ipod_that_lost_its_id(ipod: Path, capsys: pytest.CaptureFixture[str]) -
     assert name.startswith("0x000A27/")
     assert main(["restore", str(ipod)]) == 1
     assert main(["restore", str(ipod), "--from", name]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 def test_ipod_that_got_another_id(ipod: Path) -> None:
@@ -292,7 +265,7 @@ def test_ipod_that_got_another_id(ipod: Path) -> None:
     put(ipod, NEW)
     sysinfo.write_text("pszSerialNumber: JQ1\nFirewireGuid: 0x000A27\n")
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 @pytest.mark.parametrize("data", [b"", bytes(100)])
@@ -303,7 +276,7 @@ def test_damaged_database(ipod: Path, data: bytes, capsys: pytest.CaptureFixture
     assert main(["backup", str(ipod)]) == 1
     assert "damaged" in capsys.readouterr().err
     assert main(["restore", str(ipod)]) == 0
-    assert backup.read_state(ipod) == OLD
+    assert ipod_files.read_state(ipod) == OLD
 
 
 def test_damaged_backup_is_refused(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -325,7 +298,7 @@ def test_damaged_backup_is_refused(ipod: Path, capsys: pytest.CaptureFixture[str
     errors = capsys.readouterr().err
     assert "unexpected file: ../SysInfo" in errors
     assert "has no database" in errors
-    assert backup.read_state(ipod) == NEW
+    assert ipod_files.read_state(ipod) == NEW
 
 
 def test_folders_that_are_not_an_ipod(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -340,109 +313,11 @@ def test_folders_that_are_not_an_ipod(tmp_path: Path, capsys: pytest.CaptureFixt
     assert "no database to back up" in capsys.readouterr().err
 
 
-# Failures while the iPod is being changed
-
-
-def fail_on_call(number: int, function: Callable[..., Any]) -> Callable[..., Any]:
-    """Wrap a function so that one of its calls fails, as if the iPod were unplugged."""
-    calls = 0
-
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        """Count the call, and fail if it is the chosen one."""
-        nonlocal calls
-        calls += 1
-        if calls == number:
-            raise OSError(errno.EIO, "Input/output error")
-        return function(*args, **kwargs)
-
-    return wrapper
-
-
-@pytest.mark.parametrize(
-    ("owner", "name", "number"),
-    [
-        (os, "fsync", 1),
-        (os, "fsync", 3),
-        (os, "fsync", 4),
-        (Path, "rename", 1),
-        (Path, "rename", 2),
-        (Path, "replace", 1),
-    ],
-)
-def test_failure_before_the_swap_changes_nothing(
-    ipod: Path, owner: Any, name: str, number: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The old files are all still there, without any temporary ones."""
-    monkeypatch.setattr(owner, name, fail_on_call(number, getattr(owner, name)))
-    with pytest.raises(OSError, match="Input/output"):
-        backup.install(ipod, NEW, OLD)
-    assert backup.read_state(ipod) == OLD
-    assert names(ipod) == set(OLD)
-
-
-@pytest.mark.parametrize(
-    ("owner", "name", "number"), [(os, "fsync", 5), (Path, "replace", 2), (os, "fsync", 6)]
-)
-def test_failure_after_the_swap(
-    ipod: Path, owner: Any, name: str, number: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The new database is complete, and the old play counts are never left next to it."""
-    monkeypatch.setattr(owner, name, fail_on_call(number, getattr(owner, name)))
-    with pytest.raises(OSError, match="Input/output"):
-        backup.install(ipod, NEW, OLD)
-    state = backup.read_state(ipod)
-    assert state["iTunesDB"] == b"mhbd new"
-    assert state.items() <= NEW.items()
-
-
-def test_failure_while_putting_files_back(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A file that can't be put back is left under its temporary name, and the others return."""
-    rename = Path.rename
-    stuck: list[str] = []
-
-    def fail(path: Path, target: Path) -> Path:
-        """Fail to put the first file back."""
-        if path.name.endswith(".gonk-old") and not stuck:
-            stuck.append(target.name)
-            raise OSError(errno.EIO, "Input/output error")
-        return rename(path, target)
-
-    monkeypatch.setattr(Path, "rename", fail)
-    monkeypatch.setattr(Path, "replace", fail_on_call(1, Path.replace))
-    with pytest.raises(OSError, match="Input/output"):
-        backup.install(ipod, NEW, OLD)
-    [name] = stuck
-    assert names(ipod) == OLD.keys() - {name} | {f"{name}.gonk-old"}
-    assert (ipod / ITUNES / f"{name}.gonk-old").read_bytes() == OLD[name]
-
-
-def test_order_of_changes(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The disk is synced around the swap, so the old play counts can't meet the new database."""
-    steps: list[str] = []
-
-    def record(owner: Any, name: str, label: str) -> None:
-        """Note each call of a function before running it."""
-        original = getattr(owner, name)
-
-        def wrapper(*args: Any) -> Any:
-            """Note the call, then run the function."""
-            steps.append(label)
-            return original(*args)
-
-        monkeypatch.setattr(owner, name, wrapper)
-
-    record(Path, "rename", "aside")
-    record(Path, "replace", "replace")
-    record(backup, "sync_folder", "sync")
-    backup.install(ipod, NEW, OLD)
-    assert steps == ["aside", "aside", "sync", "replace", "sync", "replace", "replace", "sync"]
-
-
 def test_backup_is_synced(monkeypatch: pytest.MonkeyPatch) -> None:
     """The backup's folders are on the disk before the iPod is changed."""
     synced: list[Path] = []
     monkeypatch.setattr(backup, "sync_folder", synced.append)
-    saved = backup.save_backup("id", OLD)
+    saved = backup.save_backup(["id"], OLD)
     assert synced[0].name.startswith(".unfinished-")
     assert saved.folder.parent in synced[1:]
 
@@ -458,35 +333,4 @@ def test_failed_restore_names_the_backup(
     automatic = backup.list_backups(["0x000A27"])[0]
     assert automatic.is_automatic
     assert f"backed up as {automatic.name}" in capsys.readouterr().err
-    assert backup.read_state(ipod) == NEW
-
-
-def test_database_changed_by_another_program(ipod: Path) -> None:
-    """gonk doesn't overwrite changes it hasn't seen."""
-    changed = {**OLD, "iTunesDB": b"changed"}
-    put(ipod, changed)
-    with pytest.raises(BackupError, match="changed in the meantime"):
-        backup.install(ipod, NEW, OLD)
-    assert backup.read_state(ipod) == changed
-    assert names(ipod) == set(changed)
-
-
-def test_file_that_was_not_written_correctly(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """New files are read back before they replace anything."""
-    read = Path.read_bytes
-    monkeypatch.setattr(
-        Path, "read_bytes", lambda path: b"" if path.name.endswith(".gonk-new") else read(path)
-    )
-    with pytest.raises(BackupError, match="was not written correctly"):
-        backup.install(ipod, NEW, OLD)
-    assert backup.read_state(ipod) == OLD
-    assert names(ipod) == set(OLD)
-
-
-def test_leftovers_of_an_interrupted_restore(ipod: Path) -> None:
-    """Temporary files from a computer that lost power are removed, and nothing else is."""
-    for name in ("iTunesDB.gonk-new", "Play Counts.gonk-old", "other.gonk-new"):
-        (ipod / ITUNES / name).write_bytes(b"leftover")
-    backup.install(ipod, NEW, OLD)
-    assert backup.read_state(ipod) == NEW
-    assert names(ipod) == {*NEW, "other.gonk-new"}
+    assert ipod_files.read_state(ipod) == NEW
