@@ -119,11 +119,13 @@ def add(
 ) -> Added:
     """Add music files to an iPod. Songs it already has are skipped.
 
+    Files that iPods can't play are converted, with the settings in the config file.
     The database is backed up first. Raises `OperationError` if anything fails.
     """
     _check_mountpoint(mountpoint)
     try:
-        return add_music(mountpoint, files, mapping, dry_run=dry_run)
+        conversion = read_config().conversion
+        return add_music(mountpoint, files, mapping, conversion, dry_run=dry_run)
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

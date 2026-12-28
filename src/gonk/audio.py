@@ -98,4 +98,7 @@ def _format(audio: Any) -> AudioFormat:
             return AudioFormat.AAC
         if audio.info.codec == "alac":
             return AudioFormat.ALAC
-    raise AudioError("gonk can only add MP3 files, and M4A files with AAC (LC) or Apple Lossless")
+    raise AudioError(
+        "gonk can only add MP3, FLAC, Ogg Vorbis and Opus files, "
+        "and M4A files with AAC (LC) or Apple Lossless"
+    )

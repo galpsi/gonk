@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 
 from gonk.audio import AudioFormat
-from gonk.convert import Conversion
+from gonk.convert import DEFAULT_CONVERSION, Conversion
 from gonk.device import MAX_AAC_KBPS, MIN_AAC_KBPS
 from gonk.errors import GonkError
 from gonk.folders import gonk_folder
@@ -27,7 +27,7 @@ class Config:
     """The user's settings. `scripts` has the mapping's scripts by iPod field."""
 
     scripts: dict[str, str] = field(default_factory=dict)
-    conversion: Conversion = field(default_factory=Conversion)
+    conversion: Conversion = DEFAULT_CONVERSION
 
 
 def read_config() -> Config:
@@ -80,7 +80,7 @@ def _conversion(section: Section) -> Conversion:
     audio_format = section.get("format", "aac")
     if not isinstance(audio_format, str) or audio_format not in FORMATS:
         raise ConfigError('format should be "aac", or "alac" for Apple Lossless')
-    bitrate = section.get("bitrate", Conversion.bitrate_kbps)
+    bitrate = section.get("bitrate", DEFAULT_CONVERSION.bitrate_kbps)
     # isinstance would accept true and false, which are numbers in Python.
     if type(bitrate) is not int or not MIN_AAC_KBPS <= bitrate <= MAX_AAC_KBPS:
         raise ConfigError(f"bitrate should be a number from {MIN_AAC_KBPS} to {MAX_AAC_KBPS}")

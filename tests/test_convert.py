@@ -1,14 +1,17 @@
+import base64
 import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
+import mutagen
 import pytest
 from audio_files import make_flac, make_m4a, make_mp3, make_noise
+from mutagen.flac import Picture
 from mutagen.mp4 import MP4
 
 from gonk.audio import AudioFormat, read_audio
-from gonk.convert import Conversion, ConvertError, Original, convert_all, read_original
+from gonk.convert import Conversion, ConvertError, Original, convert_all, estimate, read_original
 
 AAC = Conversion()
 ALAC = Conversion(AudioFormat.ALAC)
@@ -156,6 +159,33 @@ def test_damaged_file(tmp_path: Path, name: str) -> None:
         convert_one(source, tmp_path / "out")
 
 
+def test_one_wrong_byte(tmp_path: Path) -> None:
+    """FLAC files have checksums, so even damage that ffmpeg can play is noticed."""
+    source = make_noise(tmp_path / "a.flac", seconds=3)
+    good = source.read_bytes()
+    for place in range(len(good) // 4, len(good), len(good) // 8):
+        source.write_bytes(good[:place] + bytes([good[place] ^ 1]) + good[place + 1 :])
+        with pytest.raises(ConvertError, match="Could not convert the file"):
+            convert_one(source, tmp_path / str(place))
+
+
+@pytest.mark.parametrize("name", ["a.flac", "a.ogg"])
+def test_faulty_cover_art(tmp_path: Path, name: str) -> None:
+    """ffmpeg complains about a JPEG that is labelled as a PNG, but the sound is fine."""
+    codec = ["-c:a", "libvorbis"] if name == "a.ogg" else []
+    source = make_noise(tmp_path / name, *codec)
+    cover = Picture()
+    cover.mime = "image/png"
+    cover.data = b"\xff\xd8\xff\xe0" + bytes(100)
+    audio = mutagen.File(source)
+    if name == "a.flac":
+        audio.add_picture(cover)
+    else:
+        audio["metadata_block_picture"] = [base64.b64encode(cover.write()).decode()]
+    audio.save()
+    assert read_audio(convert_one(source, tmp_path / "out")).length_ms > 900
+
+
 def test_file_that_is_cut_short(tmp_path: Path) -> None:
     """A FLAC says how long it should be, so missing sound is noticed."""
     source = make_noise(tmp_path / "a.flac", seconds=3)
@@ -167,7 +197,7 @@ def test_file_that_is_cut_short(tmp_path: Path) -> None:
 def test_wrong_length(tmp_path: Path) -> None:
     """The length is compared, in case ffmpeg doesn't notice that sound is missing."""
     source = make_noise(tmp_path / "a.flac")
-    original = Original(length_ms=5000, sample_rate=44100, channels=1)
+    original = Original(length_ms=5000, sample_rate=44100, channels=1, is_flac=True)
     with pytest.raises(ConvertError, match=r"should be 5\.0 seconds long, but .* has 1\.0"):
         convert_all({str(source): original}, tmp_path, AAC)
 
@@ -175,7 +205,7 @@ def test_wrong_length(tmp_path: Path) -> None:
 def test_failure_stops_the_rest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A long list doesn't keep converting after a file has failed."""
     monkeypatch.setattr(os, "cpu_count", lambda: 1)
-    original = Original(length_ms=1000, sample_rate=44100, channels=1)
+    original = Original(length_ms=1000, sample_rate=44100, channels=1, is_flac=True)
     good = [str(make_noise(tmp_path / f"{number}.flac")) for number in range(5)]
     sources = ["missing.flac", *good]
     out = tmp_path / "out"
@@ -190,7 +220,7 @@ def test_no_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The message says what is missing."""
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(ConvertError, match="gonk needs ffmpeg"):
-        convert_all({"a.flac": Original(1000, 44100, 2)}, tmp_path, AAC)
+        convert_all({"a.flac": Original(1000, 44100, 2, is_flac=True)}, tmp_path, AAC)
 
 
 def test_files_that_need_no_conversion(tmp_path: Path) -> None:
@@ -202,8 +232,35 @@ def test_files_that_need_no_conversion(tmp_path: Path) -> None:
 
 
 def test_originals_that_cannot_be_read(tmp_path: Path) -> None:
-    """The message names the file."""
-    with pytest.raises(ConvertError, match=r"no\.flac: Could not read the file"):
+    """Damaged and empty files give an error, not a crash."""
+    with pytest.raises(ConvertError, match="Could not read the file"):
         read_original(tmp_path / "no.flac")
-    with pytest.raises(ConvertError, match=r"a\.flac: The file has no audio"):
+    with pytest.raises(ConvertError, match="The file has no audio"):
         read_original(make_flac(tmp_path / "a.flac"))
+
+
+@pytest.mark.parametrize("conversion", [AAC, ALAC])
+@pytest.mark.parametrize(
+    ("name", "channels", "rate", "volume"),
+    [
+        ("loud.flac", 2, 44100, 1),
+        ("quiet.flac", 2, 44100, 0.01),
+        ("high.flac", 2, 96000, 1),
+        ("speech.flac", 1, 22050, 1),
+        ("loud.ogg", 2, 44100, 1),
+    ],
+)
+def test_estimate(
+    tmp_path: Path, conversion: Conversion, name: str, channels: int, rate: int, volume: float
+) -> None:
+    """The estimate has the right details, and a size that is close enough to plan with."""
+    options = ["-ac", str(channels), "-af", f"volume={volume}"]
+    options += ["-c:a", "libvorbis"] if name == "loud.ogg" else ["-sample_fmt", "s16"]
+    source = make_noise(tmp_path / name, *options, seconds=5, rate=rate)
+    original = read_original(source)
+    assert original
+    guess = estimate(source, original, conversion)
+    real = read_audio(convert_one(source, tmp_path / "out", conversion))
+    assert (guess.format, guess.sample_rate) == (real.format, real.sample_rate)
+    assert guess.modified == int(source.stat().st_mtime)
+    assert guess.size_bytes == pytest.approx(real.size_bytes, rel=0.6)

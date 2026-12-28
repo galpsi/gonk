@@ -5,6 +5,7 @@ Subcommands (rm, tui) are added milestone by milestone.
 
 import argparse
 import io
+import math
 import os
 import shlex
 import sys
@@ -77,11 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser = commands.add_parser(
         "add",
         help="add music files to an iPod",
-        description="Add music files to an iPod. Songs that it already has are skipped.",
+        description="Add music files to an iPod. Songs that it already has are skipped. FLAC and "
+        "Ogg files are converted with ffmpeg.",
     )
     _add_mountpoint(add_parser)
     add_parser.add_argument(
-        "files", nargs="+", metavar="FILE", help="an MP3 file, or an M4A file with AAC or ALAC"
+        "files", nargs="+", metavar="FILE", help="an MP3, M4A, FLAC or Ogg file"
     )
     _add_mapping(add_parser)
     add_parser.add_argument(
@@ -201,8 +203,15 @@ def format_added(result: Added) -> str:
     if not result.tracks:
         return "\n".join([*lines, "Nothing was changed."])
     count = _track_count(len(result.tracks))
-    lines.append(f"Added {count}:" if result.backup else f"Would add {count}:")
-    lines += [_track_line(track) for track in result.tracks]
+    if result.backup:
+        lines.append(f"Added {count}:")
+    else:
+        size = math.ceil(sum(track.size_bytes for track in result.tracks) / 1_000_000)
+        lines.append(f"Would add {count}, about {size} MB:")
+    for track in result.tracks:
+        name = track.file_type.removesuffix(" audio file")
+        note = f" (converted to {name})" if track in result.converted else ""
+        lines.append(_track_line(track) + note)
     if result.left_out:
         lines.append(
             f"On-the-go playlists that aren't kept on the iPod: {', '.join(result.left_out)}. "

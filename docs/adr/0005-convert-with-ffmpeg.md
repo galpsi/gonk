@@ -30,7 +30,8 @@ The guide advises 256 kbps for modern encoders. Our test doesn't show that it is
 
 ## Consequences
 - gonk needs ffmpeg, but only to convert.
-- ffmpeg can report success for a damaged file. gonk treats any error message as a failure, and compares the length with the original.
-- An Ogg file that is cut short isn't noticed, because it doesn't say how long it should be. FLAC files do.
+- By default, ffmpeg plays over some damage without a message. In a test with 60 FLACs that were damaged in random places, it missed 15. gonk makes ffmpeg check the checksums, which found all of them, and compares the length with the original.
+- For a damaged Ogg file, ffmpeg prints an error but reports success, so gonk looks for that message. Some damage isn't noticed. In the same test, 3 of 60 Ogg files were missed, all with a piece cut out. A file that is cut short at the end isn't noticed either, because Ogg files don't say how long they should be.
+- gonk refuses two kinds of files that play fine. A FLAC with an ID3v1 tag at the end looks damaged to ffmpeg. An Ogg file with several joined recordings, such as saved web radio, is longer than it says.
 - 24-bit files get dither when they become 16-bit Apple Lossless. The sound of 16-bit files stays exactly the same.
-- The test was one song, one listener and one iPod, with ffmpeg 8.0.1. ffmpeg 9.1 has a reworked AAC encoder that needs its own listening test.
+- The listening test was one song, one listener and one iPod, with ffmpeg 8.0.1. ffmpeg 9.1 has a reworked AAC encoder that needs its own listening test.
