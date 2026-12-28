@@ -14,6 +14,9 @@ WRITABLE_GENERATIONS = {3, 4, 7, 8}
 MAX_SAMPLE_RATE = 48000
 MAX_CHANNELS = 2
 MAX_BITS_PER_SAMPLE = 16
+# From Apple's specifications for the Mini, https://support.apple.com/112317
+MIN_AAC_KBPS = 16
+MAX_AAC_KBPS = 320
 
 
 def read_ipod_ids(mountpoint: StrPath) -> list[str]:

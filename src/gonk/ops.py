@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from gonk import backup
 from gonk.add import Added, add_music
 from gonk.backup import Backup
-from gonk.config import read_scripts
+from gonk.config import read_config
 from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
@@ -134,7 +134,7 @@ def create_mapping(scripts: Mapping[str, str]) -> TagMapping:
     Raises `OperationError` if either has a mistake.
     """
     try:
-        return TagMapping({**read_scripts(), **scripts})
+        return TagMapping({**read_config().scripts, **scripts})
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

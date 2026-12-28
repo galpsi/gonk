@@ -5,8 +5,10 @@ from audio_files import make_mp3
 from helpers import files_in
 from mutagen.easyid3 import EasyID3
 
+from gonk.audio import AudioFormat
 from gonk.cli import main
-from gonk.config import read_scripts
+from gonk.config import Config, read_config
+from gonk.convert import Conversion
 
 ALBUM = "[$year(%date%): ]%album%"
 
@@ -56,23 +58,38 @@ def test_add_uses_the_file(
     assert "Björk - 1997: Homogenic - Jóga" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("text", ["", "# nothing yet\n", "[mapping]\n"])
-def test_file_without_scripts(config_file: Path, text: str) -> None:
+@pytest.mark.parametrize("text", ["", "# nothing yet\n", "[mapping]\n[conversion]\n"])
+def test_file_without_settings(config_file: Path, text: str) -> None:
     """A file can be there without changing anything."""
     config_file.write_text(text)
-    assert read_scripts() == {}
+    assert read_config() == Config()
 
 
 def test_no_file() -> None:
     """The file is optional."""
-    assert read_scripts() == {}
+    assert read_config() == Config()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('format = "alac"', Conversion(AudioFormat.ALAC, 256)),
+        ("bitrate = 160", Conversion(AudioFormat.AAC, 160)),
+        ('format = "aac"\nbitrate = 320', Conversion(AudioFormat.AAC, 320)),
+        ("bitrate = 16", Conversion(AudioFormat.AAC, 16)),
+    ],
+)
+def test_conversion(config_file: Path, text: str, expected: Conversion) -> None:
+    """Settings that aren't in the file keep their defaults."""
+    config_file.write_text(f"[conversion]\n{text}\n")
+    assert read_config() == Config(conversion=expected)
 
 
 def test_long_script(config_file: Path) -> None:
     """A script can use several lines, with comments of its own."""
     script = "// Year first\n[$year(%date%): ]\n%album%\n"
     config_file.write_text(f'[mapping]\nalbum = """\n{script}"""\n')
-    assert read_scripts() == {"album": script}
+    assert read_config().scripts == {"album": script}
 
 
 @pytest.mark.parametrize(
@@ -84,9 +101,17 @@ def test_long_script(config_file: Path) -> None:
         ('[mapping]\nalbum = "$nope(a)"\n', "Mistake in the script for album: "),
         ("[mapping]\nalbum = 1\n", "The script for album should be text"),
         ('[mappings]\nalbum = "a"\n', "Unknown setting 'mappings'"),
-        ('album = "a"\n', "Unknown setting 'album'. Scripts go under [mapping]"),
+        ('album = "a"\n', "Unknown setting 'album'. Settings go under [mapping] or"),
         ('mapping = "a"\n', "mapping should be a section"),
         ('[mapping]\nalbum = "\udcff"\n', "can't decode byte"),
+        ("conversion = 256\n", "conversion should be a section"),
+        ('[conversion]\ncodec = "aac"\n', "Unknown setting 'codec' under [conversion]"),
+        ('[conversion]\nformat = "mp3"\n', 'format should be "aac", or "alac"'),
+        ('[conversion]\nformat = ["aac"]\n', 'format should be "aac", or "alac"'),
+        ("[conversion]\nbitrate = 15\n", "bitrate should be a number from 16 to 320"),
+        ("[conversion]\nbitrate = 321\n", "bitrate should be a number"),
+        ('[conversion]\nbitrate = "256"\n', "bitrate should be a number"),
+        ("[conversion]\nbitrate = true\n", "bitrate should be a number"),
     ],
 )
 def test_mistakes(
@@ -131,4 +156,4 @@ def test_file_in_the_home_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     path = tmp_path / ".config/gonk/config.toml"
     path.parent.mkdir(parents=True)
     path.write_text('[mapping]\nalbum = "a"\n')
-    assert read_scripts() == {"album": "a"}
+    assert read_config().scripts == {"album": "a"}
