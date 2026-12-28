@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gonk.audio import AudioError, read_audio
-from gonk.backup import Backup, BackupError, State, read_state, sync_folder, write_checked
+from gonk.backup import Backup, State, read_state, sync_folder, write_checked
 from gonk.edit import edit
-from gonk.gpod import Database, DatabaseError, NewTrack, Track, TrackChanges
+from gonk.errors import GonkError
+from gonk.gpod import Database, NewTrack, Track, TrackChanges
 from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
 from gonk.mapping import TagMapping
 from gonk.tags import TagError, read_tags
@@ -26,7 +27,7 @@ SPARE_BYTES = 20_000_000
 SAME_LENGTH_MS = 2000
 
 
-class AddError(Exception):
+class AddError(GonkError):
     """Music couldn't be added to an iPod."""
 
 
@@ -207,7 +208,7 @@ def _delete_unlisted(mountpoint: str | os.PathLike[str], tracks: list[NewTrack])
 
     A failure right after the database was replaced leaves the new songs in it.
     """
-    with suppress(BackupError, DatabaseError, OSError):
+    with suppress(GonkError, OSError):
         with open_ipod(mountpoint) as db:
             listed = {track.ipod_path for track in db.tracks()}
         for track in tracks:

@@ -12,6 +12,7 @@ from mutagen.mp4 import MP4
 from mutagen.mp4._atom import Atoms
 
 from gonk.device import MAX_BITS_PER_SAMPLE, MAX_CHANNELS, MAX_SAMPLE_RATE
+from gonk.errors import GonkError
 
 
 class AudioFormat(Enum):
@@ -27,7 +28,7 @@ class AudioFormat(Enum):
         return ".mp3" if self is AudioFormat.MP3 else ".m4a"
 
 
-class AudioError(Exception):
+class AudioError(GonkError):
     """An iPod can't play a file, or the file couldn't be read."""
 
 

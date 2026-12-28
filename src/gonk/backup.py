@@ -14,6 +14,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
+from gonk.errors import GonkError
+
 DATABASE = "iTunesDB"
 DATABASE_START = b"mhbd"
 # These refer to tracks by position, so they are only right next to the database they came with.
@@ -26,7 +28,7 @@ OLD = ".gonk-old"
 State = dict[str, bytes]
 
 
-class BackupError(Exception):
+class BackupError(GonkError):
     """A backup couldn't be made, found or put back."""
 
 

@@ -4,6 +4,7 @@ from ctypes import CDLL, POINTER, c_char_p, c_int, c_int32, c_void_p
 from functools import cache
 from typing import NamedTuple
 
+from gonk.errors import GonkError
 from gonk.gpod.structs import (
     GError,
     Itdb_IpodInfo,
@@ -14,7 +15,7 @@ from gonk.gpod.structs import (
 )
 
 
-class LibgpodNotFoundError(Exception):
+class LibgpodNotFoundError(GonkError):
     """libgpod, or the GLib it depends on, isn't installed."""
 
 

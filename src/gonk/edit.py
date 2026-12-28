@@ -19,6 +19,7 @@ from gonk.backup import (
     write_state,
 )
 from gonk.device import WRITABLE_GENERATIONS, read_ipod_ids
+from gonk.errors import GonkError
 from gonk.gpod import Database, TrackChanges, has_other_changes, lost_text
 from gonk.ipod_copy import copy_ipod
 
@@ -26,7 +27,7 @@ from gonk.ipod_copy import copy_ipod
 Change = Callable[[Database], TrackChanges]
 
 
-class EditError(Exception):
+class EditError(GonkError):
     """A change was refused or failed. The message says so if the iPod may already have it."""
 
 

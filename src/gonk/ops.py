@@ -5,17 +5,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from gonk import backup
-from gonk.add import Added, AddError, add_music
-from gonk.backup import Backup, BackupError
+from gonk.add import Added, add_music
+from gonk.backup import Backup
 from gonk.device import read_ipod_ids
-from gonk.edit import EditError
-from gonk.gpod import DatabaseError, LibgpodNotFoundError, Playlist, Track
+from gonk.errors import GonkError
+from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
 from gonk.mapping import MappedTrack, MappingError, TagMapping
 from gonk.tags import TagError, read_tags
 
 
-class OperationError(Exception):
+class OperationError(GonkError):
     """An operation failed. The message is written for the user."""
 
 
@@ -37,7 +37,7 @@ def read_library(mountpoint: str | os.PathLike[str]) -> Library:
     try:
         with open_ipod(mountpoint) as db:
             return Library(db.name, db.playlists(), db.tracks())
-    except (BackupError, DatabaseError, LibgpodNotFoundError, OSError) as error:
+    except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
 
@@ -55,7 +55,7 @@ def back_up(mountpoint: str | os.PathLike[str]) -> Backup:
     try:
         ipod_ids = read_ipod_ids(mountpoint)
         return backup.save_backup(_main_id(ipod_ids), backup.read_state(mountpoint))
-    except (BackupError, OSError) as error:
+    except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
 
@@ -107,7 +107,7 @@ def restore(
         if current:
             previous = backup.save_backup(_main_id(ipod_ids), current, is_automatic=True)
         backup.install(mountpoint, new, current)
-    except (BackupError, OSError) as error:
+    except (GonkError, OSError) as error:
         message = str(error)
         if previous:
             message += f". What was on the iPod is backed up as {previous.name}"
@@ -129,14 +129,7 @@ def add(
     _check_mountpoint(mountpoint)
     try:
         return add_music(mountpoint, files, mapping, dry_run=dry_run)
-    except (
-        AddError,
-        BackupError,
-        DatabaseError,
-        EditError,
-        LibgpodNotFoundError,
-        OSError,
-    ) as error:
+    except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
 

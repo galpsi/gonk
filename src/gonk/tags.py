@@ -11,6 +11,8 @@ from mutagen.mp4 import MP4
 from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
+from gonk.errors import GonkError
+
 Tags = dict[str, list[str]]
 
 # From https://wiki.hydrogenaudio.org/index.php?title=Foobar2000:ID3_Tag_Mapping
@@ -88,7 +90,7 @@ ALIASES = {
 }
 
 
-class TagError(Exception):
+class TagError(GonkError):
     """A file's tags couldn't be read."""
 
 

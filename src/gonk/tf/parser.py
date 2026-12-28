@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from gonk.errors import GonkError
 from gonk.tf.functions import FUNCTIONS
 
 # Far more than a real script needs, but low enough to stay within Python's recursion limit.
@@ -13,7 +14,7 @@ CALL_START = re.compile(r"\$([A-Za-z0-9_]+)\(")
 COMMENT = re.compile(r"//[^\r\n]*")
 
 
-class TitleFormatError(Exception):
+class TitleFormatError(GonkError):
     """A script has a mistake. `position` counts from 0, and the message from 1."""
 
     def __init__(self, message: str, position: int) -> None:

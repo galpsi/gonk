@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from gonk.errors import GonkError
 from gonk.tags import Tags
 from gonk.tf import Script, TitleFormatError
 
@@ -29,7 +30,7 @@ DEFAULT_SCRIPTS = {
 YEAR = Script("$year(%date%)")
 
 
-class MappingError(Exception):
+class MappingError(GonkError):
     """A mapping has an unknown iPod field or a mistake in a script."""
 
 
