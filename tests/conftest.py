@@ -38,6 +38,15 @@ def data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "data"
 
 
+@pytest.fixture(autouse=True)
+def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep tests from reading the user's own config file. This one doesn't exist yet."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    path = tmp_path / "config/gonk/config.toml"
+    path.parent.mkdir(parents=True)
+    return path
+
+
 @pytest.fixture
 def fake_ipod(tmp_path: Path) -> Path:
     """An empty iPod named TEST."""

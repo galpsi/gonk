@@ -226,7 +226,7 @@ def test_files_that_cannot_be_read(tmp_path: Path) -> None:
     """Missing, damaged and unsupported files raise the same error type."""
     with pytest.raises(TagError, match="no such file"):
         read_tags(tmp_path / "missing.mp3")
-    with pytest.raises(TagError, match="no such file"):
+    with pytest.raises(TagError, match="This is a folder"):
         read_tags(tmp_path)
     text = tmp_path / "notes.txt"
     text.write_text("not music")
