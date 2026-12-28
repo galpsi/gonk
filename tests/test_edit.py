@@ -7,13 +7,12 @@ from typing import Any
 
 import pytest
 from conftest import add_tracks, writing_functions
-from test_ls import files_in
+from helpers import ITUNES, files_in, playlist_file, snapshot
 
 from gonk import backup
 from gonk.edit import EditError, edit
 from gonk.gpod import Database, DatabaseError, TrackChanges
 from gonk.gpod.raw import lost_text
-from gonk.gpod.snapshot import Snapshot
 from gonk.gpod.structs import (
     Itdb_Chapterdata,
     Itdb_iTunesDB,
@@ -24,7 +23,6 @@ from gonk.gpod.structs import (
 from gonk.gpod.values import addresses, text
 from gonk.ipod_files import IpodFileError, read_state
 
-ITUNES = "iPod_Control/iTunes"
 NO_CHANGES = TrackChanges()
 PODCAST = {"title": "Episode", "podcasturl": "https://example.com/1.mp3", "mediatype": 4}
 
@@ -39,12 +37,6 @@ def playlists_in(db: Database) -> list[Itdb_Playlist]:
     """Return the C playlists of an open database."""
     pointers = addresses(db._open_itdb().contents.playlists)
     return [cast(address, POINTER(Itdb_Playlist)).contents for address in pointers]
-
-
-def snapshot(mountpoint: Path) -> Snapshot:
-    """Return what is in an iPod's database."""
-    with Database.open(mountpoint) as db:
-        return db.snapshot()
 
 
 def change_nothing(db: Database) -> TrackChanges:
@@ -186,8 +178,7 @@ def test_new_plays_are_added_once(library: Path) -> None:
 
 def test_on_the_go_playlists_become_normal_ones(library: Path) -> None:
     """Playlists made on the iPod aren't lost, and aren't added a second time."""
-    numbers = (20, 4, 1, 0, 1)  # header size, entry size, entries, unknown, second track
-    data = b"mhpo" + b"".join(number.to_bytes(4, "little") for number in numbers)
+    data = playlist_file(1)
     (library / ITUNES / "OTGPlaylistInfo").write_bytes(data)
     (library / ITUNES / "OTGPlaylistInfo_1").write_bytes(data)
     edit(library, change_nothing)

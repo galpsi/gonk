@@ -2,10 +2,11 @@ from pathlib import Path
 
 import pytest
 from conftest import add_tracks
+from helpers import ITUNES
 
 from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist
 
-ITUNESDB = "iPod_Control/iTunes/iTunesDB"
+ITUNESDB = f"{ITUNES}/iTunesDB"
 
 FULL_TRACK = {
     "title": "Jóga",

@@ -5,17 +5,9 @@ from pathlib import Path
 
 import pytest
 from conftest import add_tracks
+from helpers import files_in
 
 from gonk.cli import main
-
-
-def files_in(folder: Path) -> dict[Path, tuple[bytes, int]]:
-    """Map every file under a folder to its contents and modification time."""
-    return {
-        path: (path.read_bytes(), path.stat().st_mtime_ns)
-        for path in folder.rglob("*")
-        if path.is_file()
-    }
 
 
 def test_lists_playlists_and_tracks(fake_ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:

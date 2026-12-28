@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from audio_files import make_m4a, make_mp3
 from conftest import add_tracks
+from helpers import ITUNES, files_in, playlist_file, snapshot
 from mutagen.easyid3 import EasyID3
 from mutagen.easymp4 import EasyMP4
 
@@ -16,12 +17,10 @@ from gonk.add import Added, AddError, add_music
 from gonk.backup import list_backups
 from gonk.cli import main
 from gonk.edit import EditError, edit
-from gonk.gpod import Database, DatabaseError
-from gonk.gpod.snapshot import Snapshot
+from gonk.gpod import DatabaseError
 from gonk.ipod_files import write_checked
 from gonk.mapping import TagMapping
 
-ITUNES = "iPod_Control/iTunes"
 MUSIC = "iPod_Control/Music"
 PLAIN = TagMapping({})
 
@@ -56,24 +55,9 @@ def m4a(tmp_path: Path) -> Path:
     return path
 
 
-def files_in(folder: Path) -> dict[str, bytes]:
-    """Return every file below a folder."""
-    return {
-        str(path.relative_to(folder)): path.read_bytes()
-        for path in folder.rglob("*")
-        if path.is_file()
-    }
-
-
 def music_in(mountpoint: Path) -> list[bytes]:
     """Return the contents of every music file but the one that was there before."""
-    return [data for data in files_in(mountpoint / MUSIC).values() if data != b"old song"]
-
-
-def snapshot(mountpoint: Path) -> Snapshot:
-    """Copy an iPod's database."""
-    with Database.open(mountpoint) as db:
-        return db.snapshot()
+    return [data for data, _ in files_in(mountpoint / MUSIC).values() if data != b"old song"]
 
 
 def fail(*_: Any, **__: Any) -> Any:
@@ -432,7 +416,7 @@ def test_playlists_that_are_left_out(
     ipod: Path, mp3: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """On-the-go playlists after a missing number are named, as they only stay in the backup."""
-    playlist = b"mhpo" + b"".join(number.to_bytes(4, "little") for number in (20, 4, 1, 0, 0))
+    playlist = playlist_file(0)
     for name in ("", "_1", "_3"):
         (ipod / ITUNES / f"OTGPlaylistInfo{name}").write_bytes(playlist)
     assert main(["add", str(ipod), str(mp3)]) == 0
@@ -464,7 +448,7 @@ def test_saved_playlist_after_an_empty_file(
     ipod: Path, mp3: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The saved playlist becomes a normal one, because its file is removed."""
-    playlist = b"mhpo" + b"".join(number.to_bytes(4, "little") for number in (20, 4, 1, 0, 0))
+    playlist = playlist_file(0)
     (ipod / ITUNES / "OTGPlaylistInfo").touch()
     (ipod / ITUNES / "OTGPlaylistInfo_1").write_bytes(playlist)
     assert main(["add", str(ipod), str(mp3)]) == 0
