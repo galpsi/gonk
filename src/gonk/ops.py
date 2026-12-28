@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from gonk import backup
 from gonk.add import Added, add_music
 from gonk.backup import Backup
+from gonk.config import read_scripts
 from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import install, read_state
-from gonk.mapping import MappedTrack, MappingError, TagMapping
+from gonk.mapping import MappedTrack, TagMapping
 from gonk.tags import TagError, read_tags
 from gonk.types import StrPath
 
@@ -128,13 +129,13 @@ def add(
 
 
 def create_mapping(scripts: Mapping[str, str]) -> TagMapping:
-    """Create a mapping from scripts, keyed by iPod field.
+    """Create a mapping from the config file and `scripts`, which are used first.
 
-    Raises `OperationError` if a field is unknown or a script has a mistake.
+    Raises `OperationError` if either has a mistake.
     """
     try:
-        return TagMapping(scripts)
-    except MappingError as error:
+        return TagMapping({**read_scripts(), **scripts})
+    except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
 

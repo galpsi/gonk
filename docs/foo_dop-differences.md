@@ -14,6 +14,7 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Compilation tag in scripts | `%ipod_compilation%` | `%itunescompilation%` | the name gonk gives the tag in every file format |
 | Playlist setting of type 102 | writes it | leaves it out when it changes a database | libgpod doesn't know it. What it does is unknown ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) |
 | Songs already on the iPod | recognised by their source file | skipped if title, artist, album, disc and track number match, and the length is within 2 seconds. Without an artist and album, the file size has to match too | gonk keeps no record of source files yet, so a song can be added again after its tags or the mapping change |
+| Where scripts are kept | foobar2000's preferences | `config.toml`, or `--map` on the command line | gonk works without foobar2000 ([ADR 0004](adr/0004-config-file.md)) |
 | Names of music files | mostly the start of the title | `gonk` and a random number | the iPod doesn't show them, and titles can have characters that FAT32 doesn't allow |
 
 ## Not built yet

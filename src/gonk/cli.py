@@ -100,7 +100,8 @@ def _add_mapping(parser: argparse.ArgumentParser) -> None:
         type=_field_and_script,
         metavar="FIELD=SCRIPT",
         help="fill an iPod field from a title-formatting script, such as "
-        "'album=[$year(%%date%%): ]%%album%%' (can be repeated)",
+        "'album=[$year(%%date%%): ]%%album%%'. This is used instead of the config file's script "
+        "for that field (can be repeated)",
     )
 
 

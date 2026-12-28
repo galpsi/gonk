@@ -5,7 +5,6 @@ ADR 0003 explains the design.
 
 import hashlib
 import json
-import os
 import shutil
 import tempfile
 import time
@@ -14,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gonk.errors import GonkError
+from gonk.folders import gonk_folder
 from gonk.ipod_files import DATABASE, SIDE_FILES, State, sync_folder, write_checked
 
 DATABASE_START = b"mhbd"
@@ -135,10 +135,7 @@ def load_state(backup: Backup) -> State:
 
 def _all_backups_folder() -> Path:
     """Return the folder that has a folder for each iPod. It may not exist yet."""
-    data_home = os.environ.get("XDG_DATA_HOME", "")
-    # The XDG specification says to ignore relative paths.
-    base = Path(data_home) if os.path.isabs(data_home) else Path.home() / ".local/share"
-    return base / "gonk/backups"
+    return gonk_folder("XDG_DATA_HOME", ".local/share") / "backups"
 
 
 def _free_name(parent: Path, created: float) -> Path:
