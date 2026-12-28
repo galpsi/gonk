@@ -37,8 +37,7 @@ def edit(mountpoint: StrPath, change: Change, *, dry_run: bool = False) -> Backu
         new = _change_copy(Path(folder), change)
     if dry_run:
         return None
-    ipod_ids = read_ipod_ids(mountpoint)
-    backup = save_backup(ipod_ids[0] if ipod_ids else "", current, is_automatic=True)
+    backup = save_backup(read_ipod_ids(mountpoint), current, is_automatic=True)
     try:
         install(mountpoint, new, current)
     except (IpodFileError, OSError) as error:

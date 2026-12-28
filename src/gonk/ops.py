@@ -55,15 +55,9 @@ def back_up(mountpoint: StrPath) -> Backup:
     """Save an iPod's database on the computer. This only reads from the iPod."""
     _check_mountpoint(mountpoint)
     try:
-        ipod_ids = read_ipod_ids(mountpoint)
-        return backup.save_backup(_main_id(ipod_ids), read_state(mountpoint))
+        return backup.save_backup(read_ipod_ids(mountpoint), read_state(mountpoint))
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
-
-
-def _main_id(ipod_ids: list[str]) -> str:
-    """Return the ID to save an iPod's backups under, or an empty string if it has none."""
-    return ipod_ids[0] if ipod_ids else ""
 
 
 def list_backups(mountpoint: StrPath) -> list[Backup]:
@@ -105,7 +99,7 @@ def restore(mountpoint: StrPath, name: str | None = None, *, dry_run: bool = Fal
         if new == current or dry_run:
             return Restored(chosen, new != current, None)
         if current:
-            previous = backup.save_backup(_main_id(ipod_ids), current, is_automatic=True)
+            previous = backup.save_backup(ipod_ids, current, is_automatic=True)
         install(mountpoint, new, current)
     except (GonkError, OSError) as error:
         message = str(error)

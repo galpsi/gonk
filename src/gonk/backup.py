@@ -43,8 +43,8 @@ class Backup:
         return DATABASE in self.checksums
 
 
-def save_backup(ipod_id: str, state: State, *, is_automatic: bool = False) -> Backup:
-    """Save database files as a new backup, and check the copies.
+def save_backup(ipod_ids: list[str], state: State, *, is_automatic: bool = False) -> Backup:
+    """Save database files as a new backup of the iPod with these IDs, and check the copies.
 
     Raises `BackupError` if the database is missing or damaged, except for automatic backups,
     which keep whatever is about to be replaced.
@@ -54,7 +54,7 @@ def save_backup(ipod_id: str, state: State, *, is_automatic: bool = False) -> Ba
             raise BackupError("The iPod has no database to back up")
         if not state[DATABASE].startswith(DATABASE_START):
             raise BackupError("The iPod's database is damaged, so it was not backed up")
-    parent = _all_backups_folder() / (ipod_id or "unidentified")
+    parent = _all_backups_folder() / (ipod_ids[0] if ipod_ids else "unidentified")
     parent.mkdir(parents=True, exist_ok=True)
     created = time.time()
     # The folder only gets its real name once it is complete, so half a backup is never listed.

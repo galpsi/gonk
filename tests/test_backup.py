@@ -116,7 +116,7 @@ def test_works_without_libgpod(ipod: Path) -> None:
 def test_backups_made_in_the_same_second(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A backup never replaces another one."""
     monkeypatch.setattr("time.time", lambda: 1_800_000_000.0)
-    first, second = backup.save_backup("id", OLD), backup.save_backup("id", NEW)
+    first, second = backup.save_backup(["id"], OLD), backup.save_backup(["id"], NEW)
     assert second.folder.name == f"{first.folder.name}_2"
     assert backup.load_state(first) == OLD
 
@@ -130,14 +130,14 @@ def test_interrupted_backup_is_not_listed(monkeypatch: pytest.MonkeyPatch, data_
 
     monkeypatch.setattr("os.fsync", fail)
     with pytest.raises(OSError, match="No space"):
-        backup.save_backup("id", OLD)
+        backup.save_backup(["id"], OLD)
     assert list((data_home / "gonk/backups/id").iterdir()) == []
 
 
 def test_folders_that_are_not_backups(data_home: Path) -> None:
     """Unfinished and unreadable backups are left out of the list."""
     parent = data_home / "gonk/backups/id"
-    good = backup.save_backup("id", OLD)
+    good = backup.save_backup(["id"], OLD)
     details = (good.folder / "backup.json").read_text()
     for name, text in [(".unfinished-a", details), ("broken", "{"), ("other", "{}")]:
         (parent / name).mkdir()
@@ -150,7 +150,7 @@ def test_relative_data_home_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path
     """Without a usable XDG_DATA_HOME, backups go to ~/.local/share."""
     monkeypatch.setenv("XDG_DATA_HOME", "relative")
     monkeypatch.setenv("HOME", str(tmp_path))
-    saved = backup.save_backup("id", OLD)
+    saved = backup.save_backup(["id"], OLD)
     assert saved.folder.parent == tmp_path / ".local/share/gonk/backups/id"
 
 
@@ -249,7 +249,7 @@ def test_list_marks_automatic_backups(ipod: Path, capsys: pytest.CaptureFixture[
 
 def test_other_ipods_backups_are_not_used(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A backup of another iPod can't be restored, even by name."""
-    other = backup.save_backup("another", NEW)
+    other = backup.save_backup(["another"], NEW)
     assert main(["restore", str(ipod)]) == 1
     assert "There are no backups" in capsys.readouterr().err
     assert main(["restore", str(ipod), "--from", other.name]) == 1
@@ -442,7 +442,7 @@ def test_backup_is_synced(monkeypatch: pytest.MonkeyPatch) -> None:
     """The backup's folders are on the disk before the iPod is changed."""
     synced: list[Path] = []
     monkeypatch.setattr(backup, "sync_folder", synced.append)
-    saved = backup.save_backup("id", OLD)
+    saved = backup.save_backup(["id"], OLD)
     assert synced[0].name.startswith(".unfinished-")
     assert saved.folder.parent in synced[1:]
 
