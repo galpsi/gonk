@@ -185,12 +185,25 @@ def _restore_command(mountpoint: str, backup: Backup) -> str:
 
 def _add(args: argparse.Namespace) -> int:
     """Run `gonk add`."""
-    result = add(args.mountpoint, args.files, create_mapping(dict(args.map)), dry_run=args.dry_run)
+    result = add(
+        args.mountpoint,
+        args.files,
+        create_mapping(dict(args.map)),
+        dry_run=args.dry_run,
+        # In a file or a pipe, the counter would only be clutter.
+        progress=_show_progress if sys.stderr.isatty() else None,
+    )
     print(format_added(result))
     if result.backup:
         print(f"To undo this: {_restore_command(args.mountpoint, result.backup)}")
         print("That leaves the copied music files on the iPod, where they only take up space.")
     return 0
+
+
+def _show_progress(done: int, total: int) -> None:
+    """Show how many files are converted, on one line that is written over each time."""
+    end = "\n" if done == total else "\r"
+    print(f"Converted {done} of {total} files", end=end, file=sys.stderr, flush=True)
 
 
 def format_added(result: Added) -> str:

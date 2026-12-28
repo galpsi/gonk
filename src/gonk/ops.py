@@ -15,7 +15,7 @@ from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import install, read_state
 from gonk.mapping import MappedTrack, TagMapping
 from gonk.tags import TagError, read_tags
-from gonk.types import StrPath
+from gonk.types import Progress, StrPath
 
 
 class OperationError(GonkError):
@@ -116,16 +116,18 @@ def add(
     mapping: TagMapping,
     *,
     dry_run: bool = False,
+    progress: Progress | None = None,
 ) -> Added:
     """Add music files to an iPod. Songs it already has are skipped.
 
-    Files that iPods can't play are converted, with the settings in the config file.
-    The database is backed up first. Raises `OperationError` if anything fails.
+    Files that iPods can't play are converted, with the settings in the config file, and `progress`
+    is called after each one. The database is backed up first. Raises `OperationError` if anything
+    fails.
     """
     _check_mountpoint(mountpoint)
     try:
         conversion = read_config().conversion
-        return add_music(mountpoint, files, mapping, conversion, dry_run=dry_run)
+        return add_music(mountpoint, files, mapping, conversion, dry_run=dry_run, progress=progress)
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

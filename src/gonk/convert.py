@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +19,7 @@ from mutagen.oggvorbis import OggVorbis
 from gonk.audio import AudioDetails, AudioError, AudioFormat, read_audio
 from gonk.device import MAX_BITS_PER_SAMPLE, MAX_CHANNELS, MAX_SAMPLE_RATE
 from gonk.errors import GonkError
-from gonk.types import StrPath
+from gonk.types import Progress, StrPath
 
 # Old iPods crackle when ffmpeg's encoder uses these features.
 PLAIN_AAC = ["-aac_pns", "0", "-aac_is", "0", "-aac_tns", "0"]
@@ -108,7 +108,10 @@ def check_ffmpeg() -> None:
 
 
 def convert_all(
-    originals: dict[str, Original], folder: Path, conversion: Conversion
+    originals: dict[str, Original],
+    folder: Path,
+    conversion: Conversion,
+    progress: Progress | None = None,
 ) -> dict[str, Path]:
     """Convert music files into a folder, several at once. Returns the new file for each one.
 
@@ -125,8 +128,10 @@ def convert_all(
             for source, original in originals.items()
         ]
         try:
-            for task in tasks:
+            for done, task in enumerate(as_completed(tasks), start=1):
                 task.result()
+                if progress:
+                    progress(done, len(tasks))
         except BaseException:
             pool.shutdown(cancel_futures=True)
             raise

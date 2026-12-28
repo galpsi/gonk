@@ -1,6 +1,7 @@
 """Adding files that have to be converted first."""
 
 import os
+import sys
 from collections import namedtuple
 from pathlib import Path
 from typing import Any
@@ -204,6 +205,25 @@ def test_command(
     assert main(["add", str(fake_ipod), str(flac)]) == 0
     assert f"Added 1 track:\n{song}" in capsys.readouterr().out
     assert MP4(only_file(fake_ipod)).info.codec == "alac"
+
+
+@pytest.mark.parametrize("is_terminal", [True, False])
+def test_progress(
+    fake_ipod: Path,
+    flac: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    is_terminal: bool,
+) -> None:
+    """A counter shows that gonk is still busy, but only to someone who is watching."""
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: is_terminal)
+    other = make_noise(tmp_path / "other.flac")
+    assert main(["add", str(fake_ipod), str(flac), str(other)]) == 0
+    output = capsys.readouterr()
+    counter = "Converted 1 of 2 files\rConverted 2 of 2 files\n"
+    assert output.err == (counter if is_terminal else "")
+    assert output.out.startswith("Added 2 tracks:\n")
 
 
 def test_nothing_else_changes(fake_ipod: Path, flac: Path, tmp_path: Path) -> None:

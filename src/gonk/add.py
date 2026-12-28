@@ -33,7 +33,7 @@ from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
 from gonk.ipod_files import State, read_state, sync_folder, write_checked
 from gonk.mapping import TagMapping
 from gonk.tags import TagError, read_tags
-from gonk.types import StrPath
+from gonk.types import Progress, StrPath
 
 MUSIC_FOLDER = "iPod_Control/Music"
 # Room for the new database, and for folders that grow.
@@ -86,12 +86,13 @@ def add_music(
     conversion: Conversion = DEFAULT_CONVERSION,
     *,
     dry_run: bool = False,
+    progress: Progress | None = None,
 ) -> Added:
     """Add music files to an iPod, except songs that it already has.
 
-    Files that iPods can't play are converted. Everything is checked before the iPod is changed.
-    If this fails, the copied files are deleted again. Raises `AddError`, or any of the errors of
-    `edit`.
+    Files that iPods can't play are converted, and `progress` is called after each one. Everything
+    is checked before the iPod is changed. If this fails, the copied files are deleted again.
+    Raises `AddError`, or any of the errors of `edit`.
     """
     state = read_state(mountpoint)
     files = _sort_files(mountpoint, sources, mapping, conversion)
@@ -106,7 +107,7 @@ def add_music(
     backup = None
     if not dry_run:
         with _temporary_folder() as folder:
-            converted = _convert(files, Path(folder), conversion)
+            converted = _convert(files, Path(folder), conversion, progress)
             new = {source: _with_details(new[source], converted.get(source)) for source in new}
             _check_space(mountpoint, new.values())
             backup = _copy_and_edit(mountpoint, new, converted, state)
@@ -168,13 +169,15 @@ def _temporary_folder() -> TemporaryDirectory[str]:
     return TemporaryDirectory(dir=parent, ignore_cleanup_errors=True)
 
 
-def _convert(files: _SortedFiles, folder: Path, conversion: Conversion) -> dict[str, Path]:
+def _convert(
+    files: _SortedFiles, folder: Path, conversion: Conversion, progress: Progress | None
+) -> dict[str, Path]:
     """Convert the files that need it into a folder. Returns the new file for each one."""
     if not files.originals:
         return {}
     _check_space(folder, [files.new[source] for source in files.originals], str(folder.parent))
     try:
-        return convert_all(files.originals, folder, conversion)
+        return convert_all(files.originals, folder, conversion, progress)
     except ConvertError as error:
         raise AddError(f"{error}. Nothing was added") from error
 

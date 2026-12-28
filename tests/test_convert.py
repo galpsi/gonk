@@ -141,7 +141,9 @@ def test_several_files(tmp_path: Path) -> None:
         originals[str(source)] = original
     out = tmp_path / "out"
     out.mkdir()
-    new = convert_all(originals, out, AAC)
+    progress: list[tuple[int, int]] = []
+    new = convert_all(originals, out, AAC, lambda done, total: progress.append((done, total)))
+    assert progress == [(1, 3), (2, 3), (3, 3)]
     lengths = [round(read_audio(path).length_ms / 1000) for path in new.values()]
     assert (list(new), lengths) == (list(originals), [1, 2, 3])
 
