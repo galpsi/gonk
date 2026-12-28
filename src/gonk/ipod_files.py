@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from gonk.errors import GonkError
+from gonk.types import StrPath
 
 DATABASE = "iTunesDB"
 # These refer to tracks by position, so they are only right next to the database they came with.
@@ -25,7 +26,7 @@ class IpodFileError(GonkError):
     """An iPod's files weren't as expected, or a file wasn't written correctly."""
 
 
-def read_state(mountpoint: str | os.PathLike[str]) -> State:
+def read_state(mountpoint: StrPath) -> State:
     """Read an iPod's database files. The database can be missing if the iPod is damaged.
 
     Raises `IpodFileError` if this isn't an iPod.
@@ -40,7 +41,7 @@ def read_state(mountpoint: str | os.PathLike[str]) -> State:
     }
 
 
-def write_state(copy: str | os.PathLike[str], state: State) -> None:
+def write_state(copy: StrPath, state: State) -> None:
     """Make these the only database files in a copy of an iPod. Never use this on an iPod."""
     folder = _itunes_folder(copy)
     folder.mkdir(parents=True, exist_ok=True)
@@ -50,7 +51,7 @@ def write_state(copy: str | os.PathLike[str], state: State) -> None:
         (folder / name).write_bytes(data)
 
 
-def install(mountpoint: str | os.PathLike[str], new: State, expected: State) -> None:
+def install(mountpoint: StrPath, new: State, expected: State) -> None:
     """Replace an iPod's database files, which must still be the `expected` ones.
 
     If this fails before the new database is in place, the old files are put back. If it fails
@@ -111,7 +112,7 @@ def sync_folder(folder: Path) -> None:
         os.close(descriptor)
 
 
-def _itunes_folder(mountpoint: str | os.PathLike[str]) -> Path:
+def _itunes_folder(mountpoint: StrPath) -> Path:
     """Return the folder that holds an iPod's database."""
     return Path(mountpoint, "iPod_Control/iTunes")
 

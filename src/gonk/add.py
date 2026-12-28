@@ -20,6 +20,7 @@ from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
 from gonk.ipod_files import State, read_state, sync_folder, write_checked
 from gonk.mapping import TagMapping
 from gonk.tags import TagError, read_tags
+from gonk.types import StrPath
 
 MUSIC_FOLDER = "iPod_Control/Music"
 # Room for the new database, and for folders that grow.
@@ -49,7 +50,7 @@ class Added:
 
 
 def add_music(
-    mountpoint: str | os.PathLike[str],
+    mountpoint: StrPath,
     sources: list[str],
     mapping: TagMapping,
     *,
@@ -77,7 +78,7 @@ def add_music(
 
 
 def _sort_files(
-    mountpoint: str | os.PathLike[str], sources: list[str], mapping: TagMapping
+    mountpoint: StrPath, sources: list[str], mapping: TagMapping
 ) -> tuple[dict[str, NewTrack], list[str], list[str]]:
     """Read music files, and compare them with the songs on the iPod.
 
@@ -101,9 +102,7 @@ def _sort_files(
     return new, skipped, missing
 
 
-def _copy_and_edit(
-    mountpoint: str | os.PathLike[str], new: dict[str, NewTrack], change: Change
-) -> Backup | None:
+def _copy_and_edit(mountpoint: StrPath, new: dict[str, NewTrack], change: Change) -> Backup | None:
     """Copy new music to the iPod, then change its database, and return the backup.
 
     If this fails, the copied files are deleted again.
@@ -182,7 +181,7 @@ def _music_folders(mountpoint: Path) -> list[str]:
     return folders
 
 
-def _free_path(mountpoint: str | os.PathLike[str], folders: list[str], known: list[Track]) -> str:
+def _free_path(mountpoint: StrPath, folders: list[str], known: list[Track]) -> str:
     """Choose a folder and an unused file name, written as the iPod does, without an extension.
 
     Undoing `gonk add` leaves files that the database doesn't list, so this checks the disk too.
@@ -197,12 +196,12 @@ def _free_path(mountpoint: str | os.PathLike[str], folders: list[str], known: li
             return path
 
 
-def _on_disk(mountpoint: str | os.PathLike[str], track: Track) -> Path:
+def _on_disk(mountpoint: StrPath, track: Track) -> Path:
     """Return where a track's music file is on this computer."""
     return Path(mountpoint, *track.ipod_path.strip(":").split(":"))
 
 
-def _check_space(mountpoint: str | os.PathLike[str], tracks: list[NewTrack]) -> None:
+def _check_space(mountpoint: StrPath, tracks: list[NewTrack]) -> None:
     """Raise `AddError` if the music doesn't fit. Every file takes up whole blocks."""
     disk = os.statvfs(mountpoint)
     blocks = sum(math.ceil(track.size_bytes / disk.f_frsize) for track in tracks)
@@ -222,7 +221,7 @@ def _copy(source: str, track: NewTrack, target: Path) -> None:
     write_checked(target, data)
 
 
-def _delete_unlisted(mountpoint: str | os.PathLike[str], tracks: list[NewTrack]) -> None:
+def _delete_unlisted(mountpoint: StrPath, tracks: list[NewTrack]) -> None:
     """Delete copied files, unless the iPod's database lists them or can't be read.
 
     A failure right after the database was replaced leaves the new songs in it.

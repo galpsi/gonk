@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from gonk.device import DEVICE_FOLDER
 from gonk.gpod import Database, DatabaseError
 from gonk.ipod_files import State, read_state, write_state
+from gonk.types import StrPath
 
 PLAYLIST = "OTGPlaylistInfo"
 # What a playlist file starts with. The iPod's processor decides the byte order.
@@ -17,7 +18,7 @@ PLAYLIST_STARTS = (b"mhpo", b"ophm")
 
 
 @contextmanager
-def open_ipod(mountpoint: str | os.PathLike[str]) -> Iterator[Database]:
+def open_ipod(mountpoint: StrPath) -> Iterator[Database]:
     """Open an iPod's database for reading. Raises `DatabaseError`, `IpodFileError` or `OSError`."""
     state = read_state(mountpoint)
     if readable_files(state) == state:
@@ -35,9 +36,7 @@ def open_ipod(mountpoint: str | os.PathLike[str]) -> Iterator[Database]:
             raise DatabaseError(str(error).replace(folder, os.fspath(mountpoint))) from error
 
 
-def copy_ipod(
-    mountpoint: str | os.PathLike[str], state: State, copy: str | os.PathLike[str]
-) -> None:
+def copy_ipod(mountpoint: StrPath, state: State, copy: StrPath) -> None:
     """Make a folder that libgpod takes for the iPod, without the music and empty playlists."""
     write_state(copy, readable_files(state))
     if Path(mountpoint, DEVICE_FOLDER).is_dir():

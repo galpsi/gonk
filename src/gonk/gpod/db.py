@@ -15,6 +15,7 @@ from gonk.gpod.errors import DatabaseError
 from gonk.gpod.snapshot import Snapshot, take_snapshot
 from gonk.gpod.structs import GError, Itdb_Playlist, Itdb_Track
 from gonk.gpod.values import addresses, text
+from gonk.types import StrPath
 
 MASTER_PLAYLIST_TYPE = 1  # ITDB_PL_TYPE_MPL in itdb.h
 MEDIA_TYPE_AUDIO = 1  # ITDB_MEDIATYPE_AUDIO
@@ -83,7 +84,7 @@ class Database:
         self._itdb = itdb
 
     @classmethod
-    def open(cls, mountpoint: str | os.PathLike[str]) -> Self:
+    def open(cls, mountpoint: StrPath) -> Self:
         """Open the database of the iPod mounted at `mountpoint`.
 
         The iPod keeps new plays, ratings and on-the-go playlists in files of their own. libgpod

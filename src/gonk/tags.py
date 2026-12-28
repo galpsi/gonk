@@ -12,6 +12,7 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 
 from gonk.errors import GonkError
+from gonk.types import StrPath
 
 Tags = dict[str, list[str]]
 
@@ -94,7 +95,7 @@ class TagError(GonkError):
     """A file's tags couldn't be read."""
 
 
-def read_tags(path: str | os.PathLike[str]) -> Tags:
+def read_tags(path: StrPath) -> Tags:
     """Read a file's tags, with names in lower case. Raises `TagError` if it can't."""
     if not os.path.isfile(path):
         raise TagError("There is no such file")

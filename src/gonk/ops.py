@@ -14,6 +14,7 @@ from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import install, read_state
 from gonk.mapping import MappedTrack, MappingError, TagMapping
 from gonk.tags import TagError, read_tags
+from gonk.types import StrPath
 
 
 class OperationError(GonkError):
@@ -29,7 +30,7 @@ class Library:
     tracks: list[Track]
 
 
-def read_library(mountpoint: str | os.PathLike[str]) -> Library:
+def read_library(mountpoint: StrPath) -> Library:
     """Read the library of the iPod mounted at `mountpoint`, without changing the iPod.
 
     Raises `OperationError` if the folder or libgpod is missing, or the database can't be read.
@@ -42,7 +43,7 @@ def read_library(mountpoint: str | os.PathLike[str]) -> Library:
         raise OperationError(str(error)) from error
 
 
-def _check_mountpoint(mountpoint: str | os.PathLike[str]) -> None:
+def _check_mountpoint(mountpoint: StrPath) -> None:
     """Raise `OperationError` if there is no folder at `mountpoint`."""
     if not os.path.isdir(mountpoint):
         raise OperationError(
@@ -50,7 +51,7 @@ def _check_mountpoint(mountpoint: str | os.PathLike[str]) -> None:
         )
 
 
-def back_up(mountpoint: str | os.PathLike[str]) -> Backup:
+def back_up(mountpoint: StrPath) -> Backup:
     """Save an iPod's database on the computer. This only reads from the iPod."""
     _check_mountpoint(mountpoint)
     try:
@@ -65,7 +66,7 @@ def _main_id(ipod_ids: list[str]) -> str:
     return ipod_ids[0] if ipod_ids else ""
 
 
-def list_backups(mountpoint: str | os.PathLike[str]) -> list[Backup]:
+def list_backups(mountpoint: StrPath) -> list[Backup]:
     """Return the backups of the iPod mounted at `mountpoint`, newest first.
 
     If the iPod has no ID, this returns every iPod's backups.
@@ -90,9 +91,7 @@ class Restored:
     previous: Backup | None
 
 
-def restore(
-    mountpoint: str | os.PathLike[str], name: str | None = None, *, dry_run: bool = False
-) -> Restored:
+def restore(mountpoint: StrPath, name: str | None = None, *, dry_run: bool = False) -> Restored:
     """Put a backup back on an iPod: the one called `name`, or the newest one.
 
     The current database is backed up first. Raises `OperationError` if anything fails.
@@ -117,7 +116,7 @@ def restore(
 
 
 def add(
-    mountpoint: str | os.PathLike[str],
+    mountpoint: StrPath,
     files: list[str],
     mapping: TagMapping,
     *,
@@ -145,7 +144,7 @@ def create_mapping(scripts: Mapping[str, str]) -> TagMapping:
         raise OperationError(str(error)) from error
 
 
-def preview(path: str | os.PathLike[str], mapping: TagMapping) -> MappedTrack:
+def preview(path: StrPath, mapping: TagMapping) -> MappedTrack:
     """Return what an iPod would get for a music file, without changing the file.
 
     Raises `OperationError` if the file's tags can't be read.
