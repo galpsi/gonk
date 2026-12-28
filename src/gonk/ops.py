@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from gonk import backup
 from gonk.add import Added, add_music
 from gonk.backup import Backup
-from gonk.config import read_scripts
+from gonk.config import read_config
 from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
@@ -15,7 +15,7 @@ from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import install, read_state
 from gonk.mapping import MappedTrack, TagMapping
 from gonk.tags import TagError, read_tags
-from gonk.types import StrPath
+from gonk.types import Progress, StrPath
 
 
 class OperationError(GonkError):
@@ -116,14 +116,18 @@ def add(
     mapping: TagMapping,
     *,
     dry_run: bool = False,
+    progress: Progress | None = None,
 ) -> Added:
     """Add music files to an iPod. Songs it already has are skipped.
 
-    The database is backed up first. Raises `OperationError` if anything fails.
+    Files that iPods can't play are converted, with the settings in the config file, and `progress`
+    is called after each one. The database is backed up first. Raises `OperationError` if anything
+    fails.
     """
     _check_mountpoint(mountpoint)
     try:
-        return add_music(mountpoint, files, mapping, dry_run=dry_run)
+        conversion = read_config().conversion
+        return add_music(mountpoint, files, mapping, conversion, dry_run=dry_run, progress=progress)
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
@@ -134,7 +138,7 @@ def create_mapping(scripts: Mapping[str, str]) -> TagMapping:
     Raises `OperationError` if either has a mistake.
     """
     try:
-        return TagMapping({**read_scripts(), **scripts})
+        return TagMapping({**read_config().scripts, **scripts})
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

@@ -140,7 +140,7 @@ def test_songs_the_ipod_has_are_skipped(ipod: Path, mp3: Path) -> None:
     result = add_music(ipod, [str(mp3), str(mp3)], PLAIN)
     assert (len(result.tracks), result.skipped) == (1, [str(mp3)])
     before = files_in(ipod)
-    assert add_music(ipod, [str(mp3)], PLAIN) == Added([], [str(mp3)], [], [], None)
+    assert add_music(ipod, [str(mp3)], PLAIN) == Added([], [], [str(mp3)], [], [], None)
     assert files_in(ipod) == before
 
 
@@ -386,7 +386,9 @@ def test_command(ipod: Path, mp3: Path, capsys: pytest.CaptureFixture[str]) -> N
     command[-1] = "album=[$year(%date%): ]%album%"
     assert main([*command, "--dry-run"]) == 0
     song = "  Björk - 1997: Homogenic - Jóga\n"
-    assert capsys.readouterr().out == f"Would add 1 track:\n{song}Nothing was changed.\n"
+    assert (
+        capsys.readouterr().out == f"Would add 1 track, about 1 MB:\n{song}Nothing was changed.\n"
+    )
     assert main(command) == 0
     output = capsys.readouterr().out
     assert output.startswith(f"Added 1 track:\n{song}To undo this: gonk restore {ipod} --from ")

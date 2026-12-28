@@ -13,8 +13,8 @@ jobs:
         python-version: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@v4
-      - name: Install libgpod
-        run: sudo apt-get update && sudo apt-get install -y libgpod4t64 libgpod-dev
+      - name: Install libgpod and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y libgpod4t64 libgpod-dev ffmpeg
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}

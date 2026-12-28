@@ -5,6 +5,7 @@ Subcommands (rm, tui) are added milestone by milestone.
 
 import argparse
 import io
+import math
 import os
 import shlex
 import sys
@@ -77,11 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser = commands.add_parser(
         "add",
         help="add music files to an iPod",
-        description="Add music files to an iPod. Songs that it already has are skipped.",
+        description="Add music files to an iPod. Songs that it already has are skipped. FLAC and "
+        "Ogg files are converted with ffmpeg.",
     )
     _add_mountpoint(add_parser)
     add_parser.add_argument(
-        "files", nargs="+", metavar="FILE", help="an MP3 file, or an M4A file with AAC or ALAC"
+        "files", nargs="+", metavar="FILE", help="an MP3, M4A, FLAC or Ogg file"
     )
     _add_mapping(add_parser)
     add_parser.add_argument(
@@ -183,12 +185,25 @@ def _restore_command(mountpoint: str, backup: Backup) -> str:
 
 def _add(args: argparse.Namespace) -> int:
     """Run `gonk add`."""
-    result = add(args.mountpoint, args.files, create_mapping(dict(args.map)), dry_run=args.dry_run)
+    result = add(
+        args.mountpoint,
+        args.files,
+        create_mapping(dict(args.map)),
+        dry_run=args.dry_run,
+        # In a file or a pipe, the counter would only be clutter.
+        progress=_show_progress if sys.stderr.isatty() else None,
+    )
     print(format_added(result))
     if result.backup:
         print(f"To undo this: {_restore_command(args.mountpoint, result.backup)}")
         print("That leaves the copied music files on the iPod, where they only take up space.")
     return 0
+
+
+def _show_progress(done: int, total: int) -> None:
+    """Show how many files are converted, on one line that is written over each time."""
+    end = "\n" if done == total else "\r"
+    print(f"Converted {done} of {total} files", end=end, file=sys.stderr, flush=True)
 
 
 def format_added(result: Added) -> str:
@@ -201,8 +216,15 @@ def format_added(result: Added) -> str:
     if not result.tracks:
         return "\n".join([*lines, "Nothing was changed."])
     count = _track_count(len(result.tracks))
-    lines.append(f"Added {count}:" if result.backup else f"Would add {count}:")
-    lines += [_track_line(track) for track in result.tracks]
+    if result.backup:
+        lines.append(f"Added {count}:")
+    else:
+        size = math.ceil(sum(track.size_bytes for track in result.tracks) / 1_000_000)
+        lines.append(f"Would add {count}, about {size} MB:")
+    for track in result.tracks:
+        name = track.file_type.removesuffix(" audio file")
+        note = f" (converted to {name})" if track in result.converted else ""
+        lines.append(_track_line(track) + note)
     if result.left_out:
         lines.append(
             f"On-the-go playlists that aren't kept on the iPod: {', '.join(result.left_out)}. "

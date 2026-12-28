@@ -30,11 +30,12 @@ gonk allows that same functionality but with a keyboard-driven TUI. It uses [lib
 - `gonk preview`: test mapping scripts against files without a device
 - Automatic `iTunesDB` backup before every write, and `--dry-run`
 
-Later: artwork, transcoding (FLAC → ALAC/AAC), Sound Check from ReplayGain.
+Later: artwork, Sound Check from ReplayGain.
 
 ## Requirements
 - Linux, Python 3.12+, [uv](https://docs.astral.sh/uv/)
 - libgpod 0.8.3 (`sudo apt install libgpod4t64`)
+- ffmpeg, only to convert FLAC and Ogg files (`sudo apt install ffmpeg`)
 
 ## Usage
 List the playlists and tracks on a mounted iPod. This only reads from the iPod:
@@ -62,12 +63,22 @@ album = "[$year(%date%): ]%album%"
 
 A field name with a space needs quotes. `--map` is used instead of the file's script for the same field.
 
-Add MP3 files, or M4A files with AAC or Apple Lossless. This uses the same scripts and `--map` options, skips songs the iPod already has, and backs up its database first:
+Add MP3, M4A, FLAC, Ogg Vorbis or Opus files. This uses the same scripts and `--map` options, skips songs the iPod already has, and backs up its database first:
 
 ```sh
-uv run gonk add /media/ipod song.m4a --dry-run
-uv run gonk add /media/ipod song.m4a
+uv run gonk add /media/ipod *.flac --dry-run
+uv run gonk add /media/ipod *.flac
 ```
+
+iPods can't play FLAC and Ogg files, so gonk converts them with [ffmpeg](https://ffmpeg.org), which has to be installed. Your own files aren't changed. The config file can choose the format:
+
+```toml
+[conversion]
+format = "aac"   # or "alac", for Apple Lossless
+bitrate = 256    # for AAC. 160 saves space
+```
+
+gonk switches off the features of ffmpeg's encoder that crackle on old iPods ([ADR 0005](docs/adr/0005-convert-with-ffmpeg.md)).
 
 Save the iPod's database on your computer, and put it back if something goes wrong:
 

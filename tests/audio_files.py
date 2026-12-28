@@ -1,6 +1,7 @@
-"""Tiny silent audio files, built in code so the repo needs no binary files."""
+"""Tiny audio files, built in code so the repo needs no binary files."""
 
 import struct
+import subprocess
 from pathlib import Path
 
 from mutagen.ogg import OggPage
@@ -87,3 +88,11 @@ def _write_ogg(path: Path, headers: list[bytes]) -> Path:
 def _atom(name: bytes, data: bytes) -> bytes:
     """Return an MP4 atom: its size, its name and its data."""
     return struct.pack(">I", len(data) + 8) + name + data
+
+
+def make_noise(path: Path, *options: str, seconds: int = 1, rate: int = 44100) -> Path:
+    """Write a file with quiet noise, using ffmpeg. The name's extension chooses the format."""
+    noise = f"anoisesrc=duration={seconds}:sample_rate={rate}:amplitude=0.3:seed=1"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", noise, *options, str(path)]
+    subprocess.run(command, check=True)
+    return path

@@ -9,7 +9,7 @@ A terminal (Textual) iPod manager for classic monochrome iPods: the 3rd gen, 4th
 - `uv run mypy`: type check (strict)
 - `uv run gonk --help`: run the CLI
 
-The system needs `libgpod4t64`. The struct-layout test also needs `libgpod-dev` and a C compiler.
+The system needs `libgpod4t64`. Converting music, and testing that, needs `ffmpeg`. The struct-layout test also needs `libgpod-dev` and a C compiler.
 
 ## Code principles
 - **Readable, simple and maintainable first.** Prefer plain, obvious code to clever code: small functions, clear names, few layers of indirection. Comments explain *why*, not *what*.
