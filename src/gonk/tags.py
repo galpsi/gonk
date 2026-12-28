@@ -97,6 +97,8 @@ class TagError(GonkError):
 
 def read_tags(path: StrPath) -> Tags:
     """Read a file's tags, with names in lower case. Raises `TagError` if it can't."""
+    if os.path.isdir(path):
+        raise TagError("This is a folder. gonk only takes files")
     if not os.path.isfile(path):
         raise TagError("There is no such file")
     try:
