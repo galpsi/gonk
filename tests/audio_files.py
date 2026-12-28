@@ -15,18 +15,44 @@ def make_flac(path: Path) -> Path:
     return path
 
 
-def make_mp3(path: Path) -> Path:
+def make_mp3(path: Path, layer: int = 3) -> Path:
     """Write an MP3 file with a few silent frames."""
-    frame = b"\xff\xfb\x90\x00" + bytes(413)
+    second_byte = 0xFB if layer == 3 else 0xFD
+    frame = bytes([0xFF, second_byte, 0x90, 0]) + bytes(413 if layer == 3 else 518)
     path.write_bytes(frame * 5)
     return path
 
 
-def make_m4a(path: Path) -> Path:
+def make_m4a(
+    path: Path,
+    *,
+    seconds: int = 0,
+    codec: str = "aac",
+    sample_rate: int = 44100,
+    bits: int = 16,
+    channels: int = 2,
+    aac_type: int = 2,
+    has_video: bool = False,
+) -> Path:
     """Write an M4A file that describes an audio track but has no audio."""
-    media_header = _atom(b"mdhd", struct.pack(">4x4x4xII4x", 44100, 0))
+    media_header = _atom(b"mdhd", struct.pack(">4x4x4xII4x", 44100, 44100 * seconds))
     handler = _atom(b"hdlr", bytes(8) + b"soun" + bytes(13))
-    track = _atom(b"trak", _atom(b"mdia", media_header + handler))
+    if codec == "alac":
+        settings = struct.pack(">4xI5BBH4xII", 4096, 0, bits, 0, 0, 0, channels, 0, 0, sample_rate)
+        details = _atom(b"alac", settings)
+    else:
+        rates = {44100: 4, 48000: 3, 96000: 0}
+        audio_type = (aac_type << 11 | rates[sample_rate] << 7 | channels << 3).to_bytes(2, "big")
+        decoder = struct.pack(">BB3xII", 0x40, 0x15, 128000, 128000) + b"\x05\x02" + audio_type
+        stream = b"\0\0\0\x04" + bytes([len(decoder)]) + decoder + b"\x06\x01\x02"
+        details = _atom(b"esds", bytes(4) + b"\x03" + bytes([len(stream)]) + stream)
+    entry = struct.pack(">6xH8xHH4xI", 1, 2, 16, 44100 << 16) + details
+    name = b"alac" if codec == "alac" else b"mp4a"
+    descriptions = _atom(b"stsd", bytes(4) + struct.pack(">I", 1) + _atom(name, entry))
+    table = _atom(b"minf", _atom(b"stbl", descriptions))
+    track = _atom(b"trak", _atom(b"mdia", media_header + handler + table))
+    if has_video:
+        track += _atom(b"trak", _atom(b"mdia", _atom(b"hdlr", bytes(8) + b"vide" + bytes(13))))
     path.write_bytes(_atom(b"ftyp", b"M4A " + bytes(4)) + _atom(b"moov", track))
     return path
 

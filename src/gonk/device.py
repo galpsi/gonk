@@ -10,6 +10,10 @@ DEVICE_FOLDER = "iPod_Control/Device"
 # The numbers are Itdb_IpodGeneration in itdb.h: 3rd gen, 4th gen, and both generations of Mini.
 WRITABLE_GENERATIONS = {3, 4, 7, 8}
 
+MAX_SAMPLE_RATE = 48000
+MAX_CHANNELS = 2
+MAX_BITS_PER_SAMPLE = 16
+
 
 def read_ipod_ids(mountpoint: str | os.PathLike[str]) -> list[str]:
     """Return the IDs that no other iPod has, best first. The list is empty if there are none."""

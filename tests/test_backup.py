@@ -433,7 +433,7 @@ def test_order_of_changes(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     record(Path, "rename", "aside")
     record(Path, "replace", "replace")
-    record(backup, "_sync_folder", "sync")
+    record(backup, "sync_folder", "sync")
     backup.install(ipod, NEW, OLD)
     assert steps == ["aside", "aside", "sync", "replace", "sync", "replace", "replace", "sync"]
 
@@ -441,7 +441,7 @@ def test_order_of_changes(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_backup_is_synced(monkeypatch: pytest.MonkeyPatch) -> None:
     """The backup's folders are on the disk before the iPod is changed."""
     synced: list[Path] = []
-    monkeypatch.setattr(backup, "_sync_folder", synced.append)
+    monkeypatch.setattr(backup, "sync_folder", synced.append)
     saved = backup.save_backup("id", OLD)
     assert synced[0].name.startswith(".unfinished-")
     assert saved.folder.parent in synced[1:]

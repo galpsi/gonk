@@ -32,6 +32,12 @@ Back up on the computer, and treat the database, play counts and on-the-go playl
 6. A dry run ends here, so it finds the same problems as a real one without writing to the iPod.
 7. Back up the iPod, and replace its files as described below.
 
+**Adding music**
+1. Read and check every music file and the free space, and try the change as a dry run.
+2. Copy the music to the iPod under names that no other file has, and read it back.
+3. Make the change for real. The database never lists a song that isn't there yet.
+4. If anything fails, delete the copied files, except those that the iPod's database lists. If the database can't be read, keep them all.
+
 **Replacing the files**
 1. Write the new files next to the old ones, and read them back.
 2. Stop if the iPod's files aren't the ones gonk read earlier.
@@ -43,10 +49,12 @@ If anything fails before step 4, the old files are put back. A file that can't b
 
 ## Consequences
 - After a failure between steps 3 and 5, such as pulling the cable, the iPod has a complete database but may be missing its recent play counts. They are in the backup. The other order could have given them to the wrong songs.
+- If gonk is killed or the iPod is unplugged while adding music, copied files can stay on the iPod without being listed. They only take up space. Undoing `gonk add` leaves files like that too, so gonk checks the disk before it chooses a name.
 - Music files aren't backed up. A restored database can list songs that have been deleted, and doesn't list songs added since.
 - Backups work without libgpod.
 - After a change, new plays are part of the database, and an on-the-go playlist is a normal playlist. libgpod does this whenever it opens a database.
-- The comparison can't see data that libgpod ignores when it opens a file. Rewriting copies of two real databases showed two such losses, both in the one written by foo_dop: chapter lists without any chapters, and a playlist setting (type 102). The other database, from a 4th gen, already lacks that setting since another libgpod program wrote it. No iPod has been tested with a database changed by gonk yet.
+- The comparison can't see data that libgpod ignores when it opens a file. Rewriting copies of two real databases showed two such losses, both in the one written by foo_dop: chapter lists without any chapters, and a playlist setting (type 102). The other database, from a 4th gen, already lacks that setting since another libgpod program wrote it. A Mini 2nd gen synced by foo_dop played its old songs and playlists, and a new AAC song, after gonk changed its database. No other model or format has been tried yet.
+- An iPod can keep an empty on-the-go playlist file, which libgpod rejects. gonk leaves empty files out of the copy it opens, and numbers the other playlists again so that libgpod still reads them. The backup has the original files.
 - libgpod adds on-the-go playlists until a file number is missing. gonk doesn't add the rest, because after another libgpod program has written the database, they are leftovers of playlists that are already in it. They are kept in the backup.
 - libgpod adds new skips to the database, but not their dates. This only matters for iPods that record skips, and the 4th gen and Mini 2nd gen used for testing don't.
 - One byte of each playlist (0x53) may say whether it is sorted in descending order, but this isn't confirmed. libgpod ignores it, so a change would reset it to 0, and the comparison can't see that. It is already 0 in every playlist of the two real databases.

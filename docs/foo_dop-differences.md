@@ -13,10 +13,14 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Year in scripts | `%year%` gives the year | `$year(%date%)` | the reference doesn't list `%year%` as a field |
 | Compilation tag in scripts | `%ipod_compilation%` | `%itunescompilation%` | the name gonk gives the tag in every file format |
 | Playlist setting of type 102 | writes it | leaves it out when it changes a database | libgpod doesn't know it. What it does is unknown ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) |
+| Songs already on the iPod | recognised by their source file | skipped if title, artist, album, disc and track number match, and the length is within 2 seconds. Without an artist and album, the file size has to match too | gonk keeps no record of source files yet, so a song can be added again after its tags or the mapping change |
+| Names of music files | mostly the start of the title | `gonk` and a random number | the iPod doesn't show them, and titles can have characters that FAT32 doesn't allow |
 
 ## Not built yet
 | Area | foo_dop |
 |---|---|
 | Sort artist, sort album artist and sort composer | left blank when they are the same as the main field |
+| Sound Check and gapless playback | fills in the volume and the silence around each track |
+| Audiobooks (M4B) | adds them as audiobooks. gonk refuses them |
 | Converting FLAC and Ogg | done while copying, with the tags of the original file |
 | Record of source files (`dopdb`) | says which file each track came from. gonk doesn't read or update it, and it is untested whether foo_dop can sync an iPod after gonk has changed it |

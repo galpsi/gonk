@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-Subcommands (add, rm, tui) are added milestone by milestone.
+Subcommands (rm, tui) are added milestone by milestone.
 """
 
 import argparse
@@ -12,11 +12,14 @@ import time
 import unicodedata
 
 from gonk import __version__
+from gonk.add import Added
 from gonk.backup import Backup
+from gonk.gpod import Track
 from gonk.mapping import MappedTrack
 from gonk.ops import (
     Library,
     OperationError,
+    add,
     back_up,
     create_mapping,
     list_backups,
@@ -68,7 +71,29 @@ def build_parser() -> argparse.ArgumentParser:
     preview_parser.add_argument(
         "files", nargs="+", metavar="FILE", help="a FLAC, MP3, M4A, M4B or Ogg file"
     )
-    preview_parser.add_argument(
+    _add_mapping(preview_parser)
+    preview_parser.set_defaults(run=_preview)
+
+    add_parser = commands.add_parser(
+        "add",
+        help="add music files to an iPod",
+        description="Add music files to an iPod. Songs that it already has are skipped.",
+    )
+    _add_mountpoint(add_parser)
+    add_parser.add_argument(
+        "files", nargs="+", metavar="FILE", help="an MP3 file, or an M4A file with AAC or ALAC"
+    )
+    _add_mapping(add_parser)
+    add_parser.add_argument(
+        "--dry-run", action="store_true", help="check everything, but don't change the iPod"
+    )
+    add_parser.set_defaults(run=_add)
+    return parser
+
+
+def _add_mapping(parser: argparse.ArgumentParser) -> None:
+    """Add the option that fills iPod fields from scripts."""
+    parser.add_argument(
         "--map",
         action="append",
         default=[],
@@ -77,8 +102,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="fill an iPod field from a title-formatting script, such as "
         "'album=[$year(%%date%%): ]%%album%%' (can be repeated)",
     )
-    preview_parser.set_defaults(run=_preview)
-    return parser
 
 
 def _add_mountpoint(parser: argparse.ArgumentParser) -> None:
@@ -148,9 +171,46 @@ def _restore(args: argparse.Namespace) -> int:
             folder = _printable(str(result.previous.folder))
             print(f"The iPod had no database. Its other files were saved in {folder}")
         elif result.previous:
-            undo = ["gonk", "restore", args.mountpoint, "--from", result.previous.name]
-            print(f"To undo this: {_printable(shlex.join(undo))}")
+            print(f"To undo this: {_restore_command(args.mountpoint, result.previous)}")
     return 0
+
+
+def _restore_command(mountpoint: str, backup: Backup) -> str:
+    """Return the command that puts a backup back."""
+    return _printable(shlex.join(["gonk", "restore", mountpoint, "--from", backup.name]))
+
+
+def _add(args: argparse.Namespace) -> int:
+    """Run `gonk add`."""
+    result = add(args.mountpoint, args.files, create_mapping(dict(args.map)), dry_run=args.dry_run)
+    print(format_added(result))
+    if result.backup:
+        print(f"To undo this: {_restore_command(args.mountpoint, result.backup)}")
+        print("That leaves the copied music files on the iPod, where they only take up space.")
+    return 0
+
+
+def format_added(result: Added) -> str:
+    """Format the songs that were added, or would be, as the text `gonk add` prints."""
+    lines = [f"Already on the iPod: {_printable(source)}" for source in result.skipped]
+    lines += [
+        f"Listed on the iPod, but its music file is missing: {_printable(source)}"
+        for source in result.missing
+    ]
+    if not result.tracks:
+        return "\n".join([*lines, "Nothing was changed."])
+    count = _track_count(len(result.tracks))
+    lines.append(f"Added {count}:" if result.backup else f"Would add {count}:")
+    lines += [_track_line(track) for track in result.tracks]
+    if result.left_out:
+        lines.append(
+            f"On-the-go playlists that aren't kept on the iPod: {', '.join(result.left_out)}. "
+            "They are probably old ones that it already has as normal playlists. "
+            "The backup made before the change has them."
+        )
+    if not result.backup:
+        lines.append("Nothing was changed.")
+    return "\n".join(lines)
 
 
 def format_backups(backups: list[Backup]) -> str:
@@ -217,12 +277,16 @@ def format_library(library: Library) -> str:
         lines.append("No tracks")
         return "\n".join(lines)
     lines.append(f"{_track_count(len(library.tracks))}:")
-    for track in library.tracks:
-        artist = _printable(track.artist) or "Unknown artist"
-        album = _printable(track.album) or "Unknown album"
-        title = _printable(track.title) or "Untitled"
-        lines.append(f"  {artist} - {album} - {title}")
+    lines += [_track_line(track) for track in library.tracks]
     return "\n".join(lines)
+
+
+def _track_line(track: Track) -> str:
+    """Format a track as one line of a list."""
+    artist = _printable(track.artist) or "Unknown artist"
+    album = _printable(track.album) or "Unknown album"
+    title = _printable(track.title) or "Untitled"
+    return f"  {artist} - {album} - {title}"
 
 
 def _track_count(count: int) -> str:

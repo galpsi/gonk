@@ -51,6 +51,13 @@ uv run gonk preview song.flac --map 'album=[$year(%date%): ]%album%'
 
 `--map` can be repeated, and takes an iPod field and a [title-formatting script](docs/adr/0002-title-formatting-semantics.md). As in foobar2000, a missing tag prints `?` unless it is in brackets.
 
+Add MP3 files, or M4A files with AAC or Apple Lossless. This takes the same `--map` options, skips songs the iPod already has, and backs up its database first:
+
+```sh
+uv run gonk add /media/ipod song.m4a --dry-run
+uv run gonk add /media/ipod song.m4a
+```
+
 Save the iPod's database on your computer, and put it back if something goes wrong:
 
 ```sh

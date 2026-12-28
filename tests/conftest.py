@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Iterator
-from ctypes import CDLL, POINTER, c_char_p, c_int, c_int32, c_void_p
+from ctypes import CDLL, POINTER, c_char_p, c_int, c_int32
 from pathlib import Path
 from typing import Any
 
@@ -20,22 +20,14 @@ def writing_functions() -> tuple[CDLL, CDLL]:
     gpod, glib = load()
     gpod.itdb_init_ipod.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(POINTER(GError))]
     gpod.itdb_init_ipod.restype = c_int
-    gpod.itdb_track_new.argtypes = []
-    gpod.itdb_track_new.restype = POINTER(Itdb_Track)
-    gpod.itdb_track_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Track), c_int32]
-    gpod.itdb_track_add.restype = None
     gpod.itdb_playlist_new.argtypes = [c_char_p, c_int]
     gpod.itdb_playlist_new.restype = POINTER(Itdb_Playlist)
     gpod.itdb_playlist_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Playlist), c_int32]
     gpod.itdb_playlist_add.restype = None
-    gpod.itdb_playlist_add_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track), c_int32]
-    gpod.itdb_playlist_add_track.restype = None
     gpod.itdb_playlist_remove_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track)]
     gpod.itdb_playlist_remove_track.restype = None
     gpod.itdb_track_remove.argtypes = [POINTER(Itdb_Track)]
     gpod.itdb_track_remove.restype = None
-    glib.g_strdup.argtypes = [c_char_p]
-    glib.g_strdup.restype = c_void_p
     return gpod, glib
 
 

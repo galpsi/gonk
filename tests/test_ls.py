@@ -57,7 +57,7 @@ def test_missing_database_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixt
     assert main(["ls", str(tmp_path)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.startswith("gonk: Could not read the iPod database")
+    assert captured.err.startswith("gonk: There is no iPod at")
     assert captured.err.count("\n") == 1
 
 
@@ -72,6 +72,7 @@ def test_missing_folder_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixtur
 @pytest.mark.usefixtures("no_libgpod")
 def test_missing_libgpod_is_an_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Without libgpod, the message names the package to install."""
+    (tmp_path / "iPod_Control/iTunes").mkdir(parents=True)
     assert main(["ls", str(tmp_path)]) == 1
     assert "install libgpod4t64" in capsys.readouterr().err
 
