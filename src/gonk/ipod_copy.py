@@ -69,6 +69,12 @@ def playlists_read(state: State) -> list[str]:
     return names
 
 
+def unread_playlists(state: State) -> list[str]:
+    """Return the on-the-go playlist files that have a playlist, but that libgpod doesn't read."""
+    full = {name for name, data in state.items() if data and name.startswith(PLAYLIST)}
+    return sorted(full - set(playlists_read(state)))
+
+
 def _playlist_name(number: int) -> str:
     """Return the name of an on-the-go playlist file. The first one has no number."""
     return f"{PLAYLIST}_{number}" if number else PLAYLIST

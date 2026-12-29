@@ -8,7 +8,6 @@ import os
 import random
 import re
 from collections.abc import Collection
-from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -29,13 +28,13 @@ from gonk.edit import Change, edit
 from gonk.errors import GonkError
 from gonk.folders import gonk_folder
 from gonk.gpod import Database, NewTrack, Track, TrackChanges
-from gonk.ipod_copy import PLAYLIST, open_ipod, playlists_read
+from gonk.ipod_copy import open_ipod, unread_playlists
 from gonk.ipod_files import State, read_state, sync_folder, write_checked
 from gonk.mapping import TagMapping
+from gonk.music_files import MUSIC_FOLDER, delete_unlisted, on_disk
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
 
-MUSIC_FOLDER = "iPod_Control/Music"
 # Room for the new database, and for folders that grow.
 SPARE_BYTES = 20_000_000
 # Encoders add a little silence, so the same song can differ slightly in length.
@@ -116,7 +115,7 @@ def add_music(
         converted=[new[source] for source in originals],
         skipped=files.skipped,
         missing=files.missing,
-        left_out=_unread_playlists(state),
+        left_out=unread_playlists(state),
         backup=backup,
     )
 
@@ -143,7 +142,7 @@ def _sort_files(
                 files.originals[source] = original
             known.append(track)
         elif any(
-            other in files.new.values() or _on_disk(mountpoint, other).is_file() for other in same
+            other in files.new.values() or on_disk(mountpoint, other).is_file() for other in same
         ):
             files.skipped.append(source)
         else:
@@ -207,12 +206,12 @@ def _copy_and_edit(
     created: list[NewTrack] = []
     try:
         for source, track in new.items():
-            target = _on_disk(mountpoint, track)
+            target = on_disk(mountpoint, track)
             # This fails if the file exists, so gonk never replaces or deletes another file.
             target.touch(exist_ok=False)
             created.append(track)
             _copy(converted.get(source, Path(source)), track, target)
-        for folder in {_on_disk(mountpoint, track).parent for track in created}:
+        for folder in {on_disk(mountpoint, track).parent for track in created}:
             sync_folder(folder)
         # Another program could have added the same songs in the meantime.
         if read_state(mountpoint) != state:
@@ -221,7 +220,8 @@ def _copy_and_edit(
             )
         return edit(mountpoint, _add_to_database(new))
     except BaseException:
-        _delete_unlisted(mountpoint, created)
+        # After a late failure, the database can already list the new songs.
+        delete_unlisted(mountpoint, created)
         raise
 
 
@@ -252,6 +252,7 @@ def _new_track(
         length_ms=audio.length_ms,
         bitrate_kbps=audio.bitrate_kbps,
         size_bytes=audio.size_bytes,
+        is_podcast=False,
         file_type=audio.format.value,
         is_variable_bitrate=audio.is_variable_bitrate,
         sample_rate=audio.sample_rate,
@@ -303,11 +304,6 @@ def _free_path(mountpoint: StrPath, folders: list[str], known: list[Track]) -> s
             return path
 
 
-def _on_disk(mountpoint: StrPath, track: Track) -> Path:
-    """Return where a track's music file is on this computer."""
-    return Path(mountpoint, *track.ipod_path.strip(":").split(":"))
-
-
 def _check_space(folder: StrPath, tracks: Collection[NewTrack], name: str = "The iPod") -> None:
     """Raise `AddError` if the music doesn't fit on a disk. Every file takes up whole blocks."""
     disk = os.statvfs(folder)
@@ -326,24 +322,3 @@ def _copy(source: Path, track: NewTrack, target: Path) -> None:
     if len(data) != track.size_bytes:
         raise AddError(f"{source}: The file changed while gonk was adding it")
     write_checked(target, data)
-
-
-def _delete_unlisted(mountpoint: StrPath, tracks: list[NewTrack]) -> None:
-    """Delete copied files, unless the iPod's database lists them or can't be read.
-
-    A failure right after the database was replaced leaves the new songs in it.
-    """
-    with suppress(GonkError, OSError):
-        with open_ipod(mountpoint) as db:
-            listed = {track.ipod_path for track in db.tracks()}
-        for track in tracks:
-            if track.ipod_path not in listed:
-                # One file that can't be deleted shouldn't keep the others.
-                with suppress(OSError):
-                    _on_disk(mountpoint, track).unlink(missing_ok=True)
-
-
-def _unread_playlists(state: State) -> list[str]:
-    """Return the on-the-go playlist files that have a playlist, but that libgpod doesn't read."""
-    full = {name for name, data in state.items() if data and name.startswith(PLAYLIST)}
-    return sorted(full - set(playlists_read(state)))

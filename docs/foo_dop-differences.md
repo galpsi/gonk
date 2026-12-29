@@ -17,6 +17,7 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Where scripts are kept | foobar2000's preferences | `config.toml`, or `--map` on the command line | gonk works without foobar2000 ([ADR 0004](adr/0004-config-file.md)) |
 | Converting FLAC and Ogg | uses the encoder chosen in its preferences, such as Apple's | uses ffmpeg, for AAC at 256 kbps or Apple Lossless, before anything is copied | ffmpeg is easy to install on Linux, and a damaged file stops everything before the iPod is changed ([ADR 0005](adr/0005-convert-with-ffmpeg.md)) |
 | Names of music files | mostly the start of the title | `gonk` and a random number | the iPod doesn't show them, and titles can have characters that FAT32 doesn't allow |
+| Removing songs | songs are picked in its own list of the iPod's library | `gonk rm` finds songs by artist, album or title, and leaves podcasts alone | gonk has no library view yet, and podcasts belong to the program that added them |
 
 ## Not built yet
 | Area | foo_dop |
@@ -24,4 +25,5 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Sort artist, sort album artist and sort composer | left blank when they are the same as the main field |
 | Sound Check and gapless playback | fills in the volume and the silence around each track |
 | Audiobooks (M4B) | adds them as audiobooks. gonk refuses them |
+| Orphaned music files (on the iPod, but not in its database) | [adds them back](https://wiki.yuo.be/_export/xhtml/dop:start) with "Recover orphaned files". `gonk rm` prints the files it may have left, but can't find older ones |
 | Record of source files (`dopdb`) | says which file each track came from. gonk doesn't read or update it, and it is untested whether foo_dop can sync an iPod after gonk has changed it |

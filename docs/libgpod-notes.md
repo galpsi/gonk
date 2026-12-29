@@ -31,6 +31,13 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It doesn't put the track in the library playlist. | Adds it there too | test |
 | It doesn't set the file size, the dates, `type1` and `type2` (MP3 or not, variable bitrate), or that there is no artwork. | Fills them in as foo_dop does | test, real databases |
 
+## Removing a track
+| What libgpod does | What gonk does | Known from |
+|---|---|---|
+| `itdb_track_remove` leaves the track in its playlists, which then point at freed memory. | Takes it out of every playlist first. If one were left, the check before saving would refuse the change | test |
+| `itdb_playlist_remove_track` removes one entry, but a playlist can have a track more than once. | Calls it for each entry | test |
+| It doesn't delete the music file. | Deletes it after the new database is on the iPod | test |
+
 ## Writing a database
 | What libgpod does | What gonk does | Known from |
 |---|---|---|
@@ -42,7 +49,6 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It fills in the values that a smart playlist rule doesn't use. | Compares rules after doing the same, with `itdb_splr_validate` | test |
 | In yes-or-no rules, such as "Compilation is set", it also clears the main value, although `itdb.h` says it should be 1. | Refuses to change the database | test |
 | It writes `checked` and `checkrules` as 0 or 1, whatever the number was. | Treats every number but 0 as the same | test |
-| `itdb_track_remove` leaves the track in its playlists. | Refuses the change | test |
 | It gives tracks new `id`s. `dbid` stays the same. | Identifies tracks by `dbid` | source |
 | It puts the tracks in the same order as the library playlist. `Play Counts` and on-the-go files refer to tracks by position, so older ones can then point at the wrong songs. | Treats the three as one set ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) | source |
 
