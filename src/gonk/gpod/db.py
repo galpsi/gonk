@@ -5,6 +5,7 @@ Everything returned to callers is a copy, so it stays valid after the database i
 
 import os
 import time
+from collections.abc import Collection
 from ctypes import POINTER, byref, cast
 from dataclasses import dataclass
 from types import TracebackType
@@ -19,6 +20,7 @@ from gonk.types import StrPath
 
 MASTER_PLAYLIST_TYPE = 1  # ITDB_PL_TYPE_MPL in itdb.h
 MEDIA_TYPE_AUDIO = 1  # ITDB_MEDIATYPE_AUDIO
+MEDIA_TYPE_PODCAST = 4  # ITDB_MEDIATYPE_PODCAST
 NO_ARTWORK = 2
 # In seconds since 1970. The database has 32 bits for the seconds since 1904, in local time.
 LATEST_DATE = 2**32 - 2_082_844_800 - 24 * 60 * 60
@@ -50,6 +52,7 @@ class Track:
     length_ms: int
     bitrate_kbps: int
     size_bytes: int
+    is_podcast: bool
 
 
 @dataclass(frozen=True)
@@ -138,6 +141,13 @@ class Database:
         """Return every track on the iPod, in database order."""
         return list(self._tracks_by_address().values())
 
+    def tracks_by_id(self) -> dict[int, Track]:
+        """Return every track on the iPod by its `dbid`, which stays the same when it is written."""
+        return {
+            cast(address, POINTER(Itdb_Track)).contents.dbid: track
+            for address, track in self._tracks_by_address().items()
+        }
+
     def playlists(self) -> list[Playlist]:
         """Return every playlist with its tracks, including the master playlist."""
         tracks = self._tracks_by_address()
@@ -183,6 +193,29 @@ class Database:
         libs.gpod.itdb_track_add(itdb, track, -1)
         libs.gpod.itdb_playlist_add_track(library, track, -1)
         return int(track.contents.dbid)
+
+    def remove_tracks(self, track_ids: Collection[int]) -> None:
+        """Remove the tracks with these `dbid`s from the library and every playlist.
+
+        This doesn't delete the music files. Raises `DatabaseError` if a track doesn't exist.
+        """
+        gpod = load().gpod
+        itdb = self._open_itdb().contents
+        removed = {
+            address
+            for address in addresses(itdb.tracks)
+            if cast(address, POINTER(Itdb_Track)).contents.dbid in track_ids
+        }
+        if len(removed) != len(track_ids):
+            raise DatabaseError("A track to remove isn't in the iPod database")
+        for playlist_address in addresses(itdb.playlists):
+            playlist = cast(playlist_address, POINTER(Itdb_Playlist))
+            # A playlist can have a track more than once, and each call removes one entry.
+            entries = [entry for entry in addresses(playlist.contents.members) if entry in removed]
+            for entry in entries:
+                gpod.itdb_playlist_remove_track(playlist, cast(entry, POINTER(Itdb_Track)))
+        for address in removed:
+            gpod.itdb_track_remove(cast(address, POINTER(Itdb_Track)))
 
     def write(self) -> None:
         """Write the database back to where it was opened. Raises `DatabaseError` if that fails.
@@ -237,6 +270,7 @@ def _track(track: Itdb_Track) -> Track:
         length_ms=track.tracklen,
         bitrate_kbps=track.bitrate,
         size_bytes=track.size,
+        is_podcast=bool(track.mediatype & MEDIA_TYPE_PODCAST),
     )
 
 

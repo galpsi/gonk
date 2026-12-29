@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-Subcommands (rm, tui) are added milestone by milestone.
+Subcommands (tui) are added milestone by milestone.
 """
 
 import argparse
@@ -14,8 +14,10 @@ from gonk.backup import Backup
 from gonk.formatting import (
     format_added,
     format_backups,
+    format_found,
     format_library,
     format_preview,
+    format_removed,
     printable,
 )
 from gonk.ops import (
@@ -23,11 +25,15 @@ from gonk.ops import (
     add,
     back_up,
     create_mapping,
+    find,
     list_backups,
     preview,
     read_library,
+    remove,
     restore,
 )
+
+SEARCH_FIELDS = ("artist", "album", "title")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -90,6 +96,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="check everything, but don't change the iPod"
     )
     add_parser.set_defaults(run=_add)
+
+    rm_parser = commands.add_parser(
+        "rm",
+        help="remove songs from an iPod",
+        description="Remove songs from an iPod, and delete their music files for good. A song has "
+        "to match every option that is given. The whole text has to match, but upper and lower "
+        "case don't matter. Podcasts are left alone.",
+    )
+    _add_mountpoint(rm_parser)
+    for field in SEARCH_FIELDS:
+        rm_parser.add_argument(f"--{field}", help=f"remove songs with this {field}")
+    rm_parser.add_argument("--yes", action="store_true", help="don't ask before removing")
+    rm_parser.add_argument(
+        "--dry-run", action="store_true", help="list the songs, but don't change the iPod"
+    )
+    rm_parser.set_defaults(run=_rm)
     return parser
 
 
@@ -198,6 +220,40 @@ def _add(args: argparse.Namespace) -> int:
         print(f"To undo this: {_restore_command(args.mountpoint, result.backup)}")
         print("That leaves the copied music files on the iPod, where they only take up space.")
     return 0
+
+
+def _rm(args: argparse.Namespace) -> int:
+    """Run `gonk rm`."""
+    options = {field: getattr(args, field) for field in SEARCH_FIELDS}
+    wanted = {field: text for field, text in options.items() if text is not None}
+    found = find(args.mountpoint, wanted)
+    if not found.songs:
+        print(format_found(found, []))
+        return 0
+    # Find out whether it would work before asking.
+    check = remove(args.mountpoint, found.songs, dry_run=True)
+    print(format_found(found, check.left_out))
+    if args.dry_run:
+        print("Nothing was changed.")
+        return 0
+    if not args.yes and not _confirm_removal():
+        print("Nothing was changed.")
+        return 1
+    result = remove(args.mountpoint, found.songs)
+    print(format_removed(result, len(found.songs)))
+    return 1 if result.files_left else 0
+
+
+def _confirm_removal() -> bool:
+    """Ask whether to remove the songs. Anything but yes means no."""
+    if not sys.stdin.isatty():
+        raise OperationError("There is no terminal to ask in. Use --yes to remove the songs")
+    print("The music files will be deleted for good. gonk restore can't bring them back.")
+    try:
+        return input("Remove these songs? [y/N] ").strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
 
 
 def _show_progress(done: int, total: int) -> None:

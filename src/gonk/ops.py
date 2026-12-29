@@ -14,6 +14,7 @@ from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import install, read_state
 from gonk.mapping import MappedTrack, TagMapping
+from gonk.remove import Found, Removed, find_songs, remove_songs
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
 
@@ -128,6 +129,30 @@ def add(
     try:
         conversion = read_config().conversion
         return add_music(mountpoint, files, mapping, conversion, dry_run=dry_run, progress=progress)
+    except (GonkError, OSError) as error:
+        raise OperationError(str(error)) from error
+
+
+def find(mountpoint: StrPath, wanted: Mapping[str, str]) -> Found:
+    """Find songs on an iPod whose fields have the `wanted` text, without changing the iPod.
+
+    Raises `OperationError` if `wanted` is empty, or the database can't be read.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return find_songs(mountpoint, wanted)
+    except (GonkError, OSError) as error:
+        raise OperationError(str(error)) from error
+
+
+def remove(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool = False) -> Removed:
+    """Remove songs that `find` found from an iPod, and delete their music files for good.
+
+    The database is backed up first. Raises `OperationError` if anything fails.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return remove_songs(mountpoint, songs, dry_run=dry_run)
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

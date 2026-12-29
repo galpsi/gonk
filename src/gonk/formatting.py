@@ -6,12 +6,14 @@ Tags and file names can hold anything, so they all go through `printable`.
 import math
 import time
 import unicodedata
+from collections.abc import Iterable
 
 from gonk.add import Added
 from gonk.backup import Backup
 from gonk.gpod import Track
 from gonk.mapping import MappedTrack
 from gonk.ops import Library
+from gonk.remove import Found, Removed
 
 
 def format_library(library: Library) -> str:
@@ -58,21 +60,59 @@ def format_added(result: Added) -> str:
     if result.backup:
         lines.append(f"Added {count}:")
     else:
-        size = math.ceil(sum(track.size_bytes for track in result.tracks) / 1_000_000)
-        lines.append(f"Would add {count}, about {size} MB:")
+        lines.append(f"Would add {count}, about {_megabytes(result.tracks)} MB:")
     for track in result.tracks:
         name = track.file_type.removesuffix(" audio file")
         note = f" (converted to {name})" if track in result.converted else ""
         lines.append(_track_line(track) + note)
     if result.left_out:
-        lines.append(
-            f"On-the-go playlists that aren't kept on the iPod: {', '.join(result.left_out)}. "
-            "They are probably old ones that it already has as normal playlists. "
-            "The backup made before the change has them."
-        )
+        lines.append(_left_out_note(result.left_out))
     if not result.backup:
         lines.append("Nothing was changed.")
     return "\n".join(lines)
+
+
+def format_found(found: Found, left_out: list[str]) -> str:
+    """Format the songs that `gonk rm` would remove."""
+    lines = []
+    if found.podcast_count:
+        lines.append(f"Podcasts that match are left alone: {_track_count(found.podcast_count)}")
+    if not found.songs:
+        return "\n".join([*lines, "No songs match. Nothing was changed."])
+    songs = found.songs.values()
+    lines.append(f"Songs to remove: {_track_count(len(songs))}, about {_megabytes(songs)} MB")
+    lines += [_track_line(song) for song in songs]
+    if left_out:
+        lines.append(_left_out_note(left_out))
+    return "\n".join(lines)
+
+
+def format_removed(result: Removed, count: int) -> str:
+    """Format what `gonk rm` did, after it removed `count` songs."""
+    lines = [f"Removed {_track_count(count)}."]
+    if result.backup:
+        lines.append(f"The database from before is backed up as {printable(result.backup.name)}.")
+    if result.files_left:
+        lines.append(
+            "These music files may still be on the iPod. It doesn't list them, but they take up "
+            "space:"
+        )
+        lines += [f"  {printable(str(path))}" for path in result.files_left]
+    return "\n".join(lines)
+
+
+def _left_out_note(names: list[str]) -> str:
+    """Explain which on-the-go playlists a change doesn't keep."""
+    return (
+        f"On-the-go playlists that aren't kept on the iPod: {', '.join(names)}. "
+        "They are probably old ones that it already has as normal playlists. "
+        "The backup made before the change has them."
+    )
+
+
+def _megabytes(tracks: Iterable[Track]) -> int:
+    """Return how much space tracks take, rounded up."""
+    return math.ceil(sum(track.size_bytes for track in tracks) / 1_000_000)
 
 
 def format_backups(backups: list[Backup]) -> str:

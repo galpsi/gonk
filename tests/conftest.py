@@ -10,7 +10,7 @@ import pytest
 
 from gonk.gpod import _lib
 from gonk.gpod._lib import load
-from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist, Itdb_Track
+from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist
 
 MINI_2G_MODEL = b"M9800"
 
@@ -24,10 +24,6 @@ def writing_functions() -> tuple[CDLL, CDLL]:
     gpod.itdb_playlist_new.restype = POINTER(Itdb_Playlist)
     gpod.itdb_playlist_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Playlist), c_int32]
     gpod.itdb_playlist_add.restype = None
-    gpod.itdb_playlist_remove_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track)]
-    gpod.itdb_playlist_remove_track.restype = None
-    gpod.itdb_track_remove.argtypes = [POINTER(Itdb_Track)]
-    gpod.itdb_track_remove.restype = None
     return gpod, glib
 
 

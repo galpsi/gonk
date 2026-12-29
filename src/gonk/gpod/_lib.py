@@ -50,10 +50,14 @@ def load() -> Libraries:
     gpod.itdb_playlist_mpl.restype = POINTER(Itdb_Playlist)
     gpod.itdb_playlist_add_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track), c_int32]
     gpod.itdb_playlist_add_track.restype = None
+    gpod.itdb_playlist_remove_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track)]
+    gpod.itdb_playlist_remove_track.restype = None
     gpod.itdb_track_new.argtypes = []
     gpod.itdb_track_new.restype = POINTER(Itdb_Track)
     gpod.itdb_track_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Track), c_int32]
     gpod.itdb_track_add.restype = None
+    gpod.itdb_track_remove.argtypes = [POINTER(Itdb_Track)]
+    gpod.itdb_track_remove.restype = None
     gpod.itdb_splr_get_action_type.argtypes = [POINTER(Itdb_SPLRule)]
     gpod.itdb_splr_get_action_type.restype = c_int
     gpod.itdb_splr_validate.argtypes = [POINTER(Itdb_SPLRule)]

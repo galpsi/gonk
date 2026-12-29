@@ -252,6 +252,7 @@ def _new_track(
         length_ms=audio.length_ms,
         bitrate_kbps=audio.bitrate_kbps,
         size_bytes=audio.size_bytes,
+        is_podcast=False,
         file_type=audio.format.value,
         is_variable_bitrate=audio.is_variable_bitrate,
         sample_rate=audio.sample_rate,
