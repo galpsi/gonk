@@ -35,7 +35,8 @@ def is_same_song(track: Track, other: Track, size_is_known: bool) -> bool:
     return (
         comparable_name(track.title, track.artist, track.album)
         == comparable_name(other.title, other.artist, other.album)
-        and track.disc_number == other.disc_number
+        # An album with one disc may have no disc number, which is 0 here.
+        and (track.disc_number or 1) == (other.disc_number or 1)
         and track.track_number == other.track_number
         and is_same_length(track.length_ms, other.length_ms)
     )

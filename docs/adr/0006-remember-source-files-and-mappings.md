@@ -21,7 +21,7 @@ Use option 3: one JSON file for each iPod, `~/.local/share/gonk/ipods/<iPod ID>.
 
 **Finding a song's file**
 1. Use the recorded file if it is among the files the user gave.
-2. Otherwise, compare the given files with the song by title, artist, album, disc, track number and length. Upper and lower case don't count, because they often change when tags are corrected. Neither do spaces at the ends of texts, because scripts such as `%title% [(%track artist%)]` leave one that nobody can see. gonk tries the current mapping, `--old-map`, every remembered mapping, and the default one.
+2. Otherwise, compare the given files with the song by title, artist, album, disc, track number and length. Upper and lower case don't count, because they often change when tags are corrected. Neither do spaces at the ends of texts, because scripts such as `%title% [(%track artist%)]` leave one that nobody can see. No disc number is the same as disc 1, because Picard numbers the disc of an album with only one, and other programs may not. gonk tries the current mapping, `--old-map`, every remembered mapping, and the default one.
 3. Otherwise, use the recorded file from elsewhere.
 
 A recorded file only counts if its length is within 0.1 seconds of what it was, because another song can be saved under the same name. The length can't be compared exactly: some MP3s don't say how long they are, so tags added at their end count as a little more music. If more than one file fits a song, or a file fits more than one song, the song stays the same. A wrong match would give it the tags of another song.

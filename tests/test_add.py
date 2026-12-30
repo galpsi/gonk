@@ -151,6 +151,15 @@ def test_spaces_at_the_ends_and_case_do_not_matter(ipod: Path, mp3: Path, script
     assert add_music(ipod, [str(mp3)], PLAIN).skipped == [str(mp3)]
 
 
+def test_song_without_its_disc_number_is_skipped(ipod: Path, mp3: Path) -> None:
+    """A song on disc 1 is still the same song after its disc number is removed."""
+    add_music(ipod, [str(mp3)], PLAIN)
+    tags = EasyID3(mp3)
+    del tags["discnumber"]
+    tags.save(mp3)
+    assert add_music(ipod, [str(mp3)], PLAIN).skipped == [str(mp3)]
+
+
 @pytest.mark.parametrize("tag", ["title", "artist", "album", "discnumber", "tracknumber"])
 def test_similar_songs_are_added(ipod: Path, mp3: Path, tag: str) -> None:
     """A song with one other tag is another song."""

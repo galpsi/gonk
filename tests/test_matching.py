@@ -100,6 +100,17 @@ def test_other_details_do_not_matter(tmp_path: Path) -> None:
     assert match({1: song}, [make_song(tmp_path / "1.m4a")]).files
 
 
+@pytest.mark.parametrize(
+    ("on_ipod", "in_file", "fits"),
+    [(0, "1", True), (1, "0", True), (0, "2", False), (2, "0", False)],
+)
+def test_missing_disc_number(tmp_path: Path, on_ipod: int, in_file: str, fits: bool) -> None:
+    """An album with one disc may have no disc number, so that is the same as disc 1."""
+    song = replace(JOGA, disc_number=on_ipod)
+    file = make_song(tmp_path / "1.m4a", discnumber=in_file)
+    assert bool(match({1: song}, [file]).files) == fits
+
+
 def test_every_mapping_is_tried(tmp_path: Path) -> None:
     """Songs that were added with different mappings are all found, and each only once."""
     joga = make_song(tmp_path / "1.m4a")
