@@ -108,12 +108,15 @@ def set_path(mountpoint: Path, title: str, ipod_path: str) -> None:
         ({"artist": "Björk", "title": "Roads"}, []),
         ({"artist": "BJÖRK", "title": "jóga"}, ["Jóga"]),
         ({"title": "Jo\u0301ga"}, ["Jóga"]),
+        ({"title": " Jóga "}, ["Jóga"]),
         ({"artist": "Bj"}, []),
         ({"title": "Joga"}, []),
     ],
 )
 def test_finding_songs(ipod: Path, wanted: dict[str, str], titles: list[str]) -> None:
-    """The whole text of every field has to match, apart from case and how accents are stored."""
+    """The whole text of every field has to match, apart from case, spaces at the ends,
+    and how accents are stored.
+    """
     assert titles_found(ipod, **wanted) == titles
 
 
@@ -123,11 +126,14 @@ def test_every_song_is_not_a_search(ipod: Path) -> None:
         find_songs(ipod, {})
 
 
-def test_empty_text_is_not_a_search(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("text", ["", " "])
+def test_empty_text_is_not_a_search(
+    ipod: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
     """An unset variable in a script can't remove every song without that tag."""
     set_path(ipod, "Roads", "")
     before = files_in(ipod)
-    assert main(["rm", str(ipod), "--artist", "Björk", "--album", "", "--yes"]) == 1
+    assert main(["rm", str(ipod), "--artist", "Björk", "--album", text, "--yes"]) == 1
     assert "The album to search for is empty" in capsys.readouterr().err
     assert files_in(ipod) == before
 

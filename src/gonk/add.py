@@ -32,6 +32,7 @@ from gonk.ipod_copy import list_unread_playlists, open_ipod
 from gonk.ipod_files import State, read_database_files, sync_folder, write_checked
 from gonk.mapping import TagMapping
 from gonk.music_files import MUSIC_FOLDER, delete_unlisted_files, music_file_path
+from gonk.songs import comparable_text
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
 
@@ -278,13 +279,20 @@ def _is_same_song(track: Track, other: Track, size_is_known: bool) -> bool:
     """Return whether two tracks look like the same song."""
     # Without tags, unrelated songs can share a title such as "01", which is the file name.
     # A missing tag is empty, or "?" with some mappings.
-    has_tags = not {track.artist, track.album} <= {"", "?"}
+    has_tags = not {comparable_text(track.artist), comparable_text(track.album)} <= {"", "?"}
     if not has_tags and not (size_is_known and track.size_bytes == other.size_bytes):
         return False
     return (
-        (track.title, track.artist, track.album, track.disc_number, track.track_number)
-        == (other.title, other.artist, other.album, other.disc_number, other.track_number)
-    ) and abs(track.length_ms - other.length_ms) <= SAME_LENGTH_MS
+        _comparable_name(track) == _comparable_name(other)
+        and track.disc_number == other.disc_number
+        and track.track_number == other.track_number
+        and abs(track.length_ms - other.length_ms) <= SAME_LENGTH_MS
+    )
+
+
+def _comparable_name(track: Track) -> tuple[str, str, str]:
+    """Return the title, artist and album of a song in the form that is compared."""
+    return comparable_text(track.title), comparable_text(track.artist), comparable_text(track.album)
 
 
 def _list_music_folders(mountpoint: Path) -> list[str]:

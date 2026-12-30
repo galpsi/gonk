@@ -87,7 +87,7 @@ uv run gonk rm /media/ipod --artist "Björk" --album "Homogenic" --dry-run
 uv run gonk rm /media/ipod --artist "Björk" --album "Homogenic"
 ```
 
-The whole text has to match what `gonk ls` shows, but upper and lower case don't matter. `Unknown artist`, `Unknown album` and `Untitled` only stand for missing tags, so they can't be searched for. Podcasts are left alone. This deletes the music files for good: `gonk restore` can't bring them back. For scripts, `--yes` skips the question.
+The whole text has to match what `gonk ls` shows, but upper and lower case, and spaces at the ends, don't matter. `Unknown artist`, `Unknown album` and `Untitled` only stand for missing tags, so they can't be searched for. Podcasts are left alone. This deletes the music files for good: `gonk restore` can't bring them back. For scripts, `--yes` skips the question.
 
 Save the iPod's database on your computer, and put it back if something goes wrong:
 

@@ -144,6 +144,13 @@ def test_songs_the_ipod_has_are_skipped(ipod: Path, mp3: Path) -> None:
     assert files_in(ipod) == before
 
 
+@pytest.mark.parametrize("script", ["%title% [(%track artist%)]", "$upper(%title%)"])
+def test_spaces_at_the_ends_and_case_do_not_matter(ipod: Path, mp3: Path, script: str) -> None:
+    """foo_dop's script for titles can leave a space, and Picard can change capital letters."""
+    add_music(ipod, [str(mp3)], TagMapping({"title": script}))
+    assert add_music(ipod, [str(mp3)], PLAIN).skipped == [str(mp3)]
+
+
 @pytest.mark.parametrize("tag", ["title", "artist", "album", "discnumber", "tracknumber"])
 def test_similar_songs_are_added(ipod: Path, mp3: Path, tag: str) -> None:
     """A song with one other tag is another song."""
