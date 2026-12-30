@@ -10,7 +10,7 @@ from collections.abc import Callable, Container
 from functools import reduce
 from typing import NamedTuple
 
-from gonk.tf.fields import MISSING, Fields, Value, join
+from gonk.tf.fields import MISSING, Fields, Value, join_values
 
 # Limits that keep a typo in a script from using up all the memory.
 MAX_NUMBER = 10**18
@@ -28,7 +28,7 @@ class Function(NamedTuple):
     arg_counts: Container[int]
 
 
-def _number(text: str) -> int:
+def _leading_number(text: str) -> int:
     """Read the whole number at the start of a text, or 0 if there isn't one."""
     match = re.match(r"\s*(-?)([0-9]+)", text)
     if not match:
@@ -38,7 +38,7 @@ def _number(text: str) -> int:
     return -number if match[1] else number
 
 
-def _condition(is_true: bool) -> Value:
+def _truth_value(is_true: bool) -> Value:
     """Return a truth value, which has no text of its own."""
     return Value("", is_true)
 
@@ -57,50 +57,50 @@ def _first_true(args: list[Value], fields: Fields) -> Value:
 
 def _if_equal(args: list[Value], fields: Fields) -> Value:
     """$ifequal(number,number,then,else)"""
-    return args[2] if _number(args[0].text) == _number(args[1].text) else args[3]
+    return args[2] if _leading_number(args[0].text) == _leading_number(args[1].text) else args[3]
 
 
 def _if_greater(args: list[Value], fields: Fields) -> Value:
     """$ifgreater(number,number,then,else)"""
-    return args[2] if _number(args[0].text) > _number(args[1].text) else args[3]
+    return args[2] if _leading_number(args[0].text) > _leading_number(args[1].text) else args[3]
 
 
 def _if_longer(args: list[Value], fields: Fields) -> Value:
     """$iflonger(text,length,then,else)"""
-    return args[2] if len(args[0].text) > _number(args[1].text) else args[3]
+    return args[2] if len(args[0].text) > _leading_number(args[1].text) else args[3]
 
 
 def _and(args: list[Value], fields: Fields) -> Value:
     """$and(a,b,...)"""
-    return _condition(all(arg.truth for arg in args))
+    return _truth_value(all(arg.truth for arg in args))
 
 
 def _or(args: list[Value], fields: Fields) -> Value:
     """$or(a,b,...)"""
-    return _condition(any(arg.truth for arg in args))
+    return _truth_value(any(arg.truth for arg in args))
 
 
 def _not(args: list[Value], fields: Fields) -> Value:
     """$not(a)"""
-    return _condition(not args[0].truth)
+    return _truth_value(not args[0].truth)
 
 
 def _strcmp(args: list[Value], fields: Fields) -> Value:
     """$strcmp(a,b): whether two texts are the same."""
-    return _condition(args[0].text == args[1].text)
+    return _truth_value(args[0].text == args[1].text)
 
 
 def _stricmp(args: list[Value], fields: Fields) -> Value:
     """$stricmp(a,b): whether two texts are the same, ignoring case."""
-    return _condition(args[0].text.casefold() == args[1].text.casefold())
+    return _truth_value(args[0].text.casefold() == args[1].text.casefold())
 
 
 def _meta(args: list[Value], fields: Fields) -> Value:
     """$meta(name) or $meta(name,index): a tag's own values, without any fallback."""
     values = fields.get(args[0].text.lower(), [])
     if len(args) == 1:
-        return join(values)
-    index = _number(args[1].text)
+        return join_values(values)
+    index = _leading_number(args[1].text)
     return Value(values[index], True) if 0 <= index < len(values) else MISSING
 
 
@@ -122,24 +122,24 @@ def _meta_test(args: list[Value], fields: Fields) -> Value:
 
 def _left(text: str, length: str) -> str:
     """$left(text,length) and $cut(text,length)"""
-    count = _number(length)
+    count = _leading_number(length)
     return text if count < 0 else text[:count]
 
 
 def _right(text: str, length: str) -> str:
     """$right(text,length)"""
-    count = _number(length)
+    count = _leading_number(length)
     return text if count < 0 else text[max(len(text) - count, 0) :]
 
 
 def _pad(text: str, length: str, char: str = " ") -> str:
     """$pad(text,length) or $pad(text,length,char)"""
-    return text.ljust(min(_number(length), MAX_WIDTH), char[:1] or " ")
+    return text.ljust(min(_leading_number(length), MAX_WIDTH), char[:1] or " ")
 
 
 def _num(number: str, length: str) -> str:
     """$num(number,length)"""
-    return str(_number(number)).zfill(min(_number(length), MAX_WIDTH))
+    return str(_leading_number(number)).zfill(min(_leading_number(length), MAX_WIDTH))
 
 
 def _trim(text: str) -> str:
@@ -191,7 +191,7 @@ def _year(date: str) -> str:
 def _directory(path: str, levels: str = "1") -> str:
     """$directory(path) or $directory(path,levels)"""
     folders = re.split(r"[\\/]", path)[:-1]
-    level = _number(levels)
+    level = _leading_number(levels)
     return folders[-level] if 1 <= level <= len(folders) else ""
 
 
@@ -225,7 +225,7 @@ def _on_numbers(change: Callable[[int, int], int]) -> Implementation:
 
     def calculate(*numbers: str) -> str:
         """Apply the arithmetic to all the numbers."""
-        return str(reduce(step, map(_number, numbers)))
+        return str(reduce(step, map(_leading_number, numbers)))
 
     return _on_text(calculate)
 

@@ -26,7 +26,7 @@ class IpodFileError(GonkError):
     """An iPod's files weren't as expected, or a file wasn't written correctly."""
 
 
-def read_state(mountpoint: StrPath) -> State:
+def read_database_files(mountpoint: StrPath) -> State:
     """Read an iPod's database files. The database can be missing if the iPod is damaged.
 
     Raises `IpodFileError` if this isn't an iPod.
@@ -41,17 +41,17 @@ def read_state(mountpoint: StrPath) -> State:
     }
 
 
-def write_state(copy: StrPath, state: State) -> None:
+def write_database_files(copy: StrPath, state: State) -> None:
     """Make these the only database files in a copy of an iPod. Never use this on an iPod."""
     folder = _itunes_folder(copy)
     folder.mkdir(parents=True, exist_ok=True)
-    for name in read_state(copy).keys() - state.keys():
+    for name in read_database_files(copy).keys() - state.keys():
         (folder / name).unlink()
     for name, data in state.items():
         (folder / name).write_bytes(data)
 
 
-def install(mountpoint: StrPath, new: State, expected: State) -> None:
+def replace_database_files(mountpoint: StrPath, new: State, expected: State) -> None:
     """Replace an iPod's database files, which must still be the `expected` ones.
 
     If this fails before the new database is in place, the old files are put back. If it fails
@@ -63,7 +63,7 @@ def install(mountpoint: StrPath, new: State, expected: State) -> None:
         # Everything that can run out of space happens before anything is replaced.
         for name, data in new.items():
             write_checked(folder / (name + NEW), data)
-        if read_state(mountpoint) != expected:
+        if read_database_files(mountpoint) != expected:
             raise IpodFileError(
                 "The iPod's database changed in the meantime, so gonk left it alone"
             )

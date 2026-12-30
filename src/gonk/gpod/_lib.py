@@ -27,7 +27,7 @@ class Libraries(NamedTuple):
 
 
 @cache
-def load() -> Libraries:
+def load_libraries() -> Libraries:
     """Load on first use, so commands that don't touch an iPod work without libgpod."""
     try:
         gpod = CDLL("libgpod.so.4")

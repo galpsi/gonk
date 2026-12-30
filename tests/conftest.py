@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from gonk.gpod import _lib
-from gonk.gpod._lib import load
+from gonk.gpod._lib import load_libraries
 from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist
 
 MINI_2G_MODEL = b"M9800"
@@ -17,7 +17,7 @@ MINI_2G_MODEL = b"M9800"
 
 def writing_functions() -> tuple[CDLL, CDLL]:
     """Declare the write functions only the tests need."""
-    gpod, glib = load()
+    gpod, glib = load_libraries()
     gpod.itdb_init_ipod.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(POINTER(GError))]
     gpod.itdb_init_ipod.restype = c_int
     gpod.itdb_playlist_new.argtypes = [c_char_p, c_int]
@@ -92,6 +92,6 @@ def no_libgpod(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         raise OSError(f"{name}: cannot open shared object file")
 
     monkeypatch.setattr(_lib, "CDLL", fail)
-    _lib.load.cache_clear()
+    _lib.load_libraries.cache_clear()
     yield
-    _lib.load.cache_clear()
+    _lib.load_libraries.cache_clear()

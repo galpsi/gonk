@@ -65,14 +65,14 @@ def format_added(result: Added) -> str:
         name = track.file_type.removesuffix(" audio file")
         note = f" (converted to {name})" if track in result.converted else ""
         lines.append(_track_line(track) + note)
-    if result.left_out:
-        lines.append(_left_out_note(result.left_out))
+    if result.playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
     if not result.backup:
         lines.append("Nothing was changed.")
     return "\n".join(lines)
 
 
-def format_found(found: Found, left_out: list[str]) -> str:
+def format_found(found: Found, playlist_files_not_kept: list[str]) -> str:
     """Format the songs that `gonk rm` would remove."""
     lines = []
     if found.podcast_count:
@@ -82,8 +82,8 @@ def format_found(found: Found, left_out: list[str]) -> str:
     songs = found.songs.values()
     lines.append(f"Songs to remove: {_track_count(len(songs))}, about {_megabytes(songs)} MB")
     lines += [_track_line(song) for song in songs]
-    if left_out:
-        lines.append(_left_out_note(left_out))
+    if playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(playlist_files_not_kept))
     return "\n".join(lines)
 
 
@@ -101,7 +101,7 @@ def format_removed(result: Removed, count: int) -> str:
     return "\n".join(lines)
 
 
-def _left_out_note(names: list[str]) -> str:
+def _format_playlist_files_not_kept(names: list[str]) -> str:
     """Explain which on-the-go playlists a change doesn't keep."""
     return (
         f"On-the-go playlists that aren't kept on the iPod: {', '.join(names)}. "

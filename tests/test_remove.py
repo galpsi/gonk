@@ -14,10 +14,10 @@ from helpers import ITUNES, files_in, playlist_file, snapshot
 from gonk.add import add_music
 from gonk.backup import list_backups
 from gonk.cli import main
-from gonk.edit import EditError, edit
+from gonk.edit import EditError, edit_database
 from gonk.gpod import Database, DatabaseError, TrackChanges
 from gonk.gpod.structs import Itdb_Playlist, Itdb_Track
-from gonk.gpod.values import addresses
+from gonk.gpod.values import list_addresses
 from gonk.mapping import TagMapping
 from gonk.remove import RemoveError, find_songs, remove_songs
 
@@ -91,13 +91,13 @@ def set_path(mountpoint: Path, title: str, ipod_path: str) -> None:
     def change(db: Database) -> TrackChanges:
         """Change the path of the song with this title."""
         [track_id] = [i for i, track in db.tracks_by_id().items() if track.title == title]
-        for address in addresses(db._open_itdb().contents.tracks):
+        for address in list_addresses(db._open_itdb().contents.tracks):
             track = cast(address, POINTER(Itdb_Track)).contents
             if track.dbid == track_id:
                 track.ipod_path = glib.g_strdup(ipod_path.encode())
         return TrackChanges(edited=frozenset({track_id}))
 
-    edit(mountpoint, change)
+    edit_database(mountpoint, change)
 
 
 @pytest.mark.parametrize(
@@ -150,8 +150,8 @@ def test_song_that_is_twice_in_a_playlist(ipod: Path) -> None:
     gpod, _ = writing_functions()
     with Database.open(ipod) as db:
         itdb = db._open_itdb().contents
-        favourites = cast(list(addresses(itdb.playlists))[1], POINTER(Itdb_Playlist))
-        roads = cast(list(addresses(itdb.tracks))[3], POINTER(Itdb_Track))
+        favourites = cast(list(list_addresses(itdb.playlists))[1], POINTER(Itdb_Playlist))
+        roads = cast(list(list_addresses(itdb.tracks))[3], POINTER(Itdb_Track))
         gpod.itdb_playlist_add_track(favourites, roads, -1)
         db.write()
     assert len(snapshot(ipod).playlists[1]["members"]) == 6
@@ -188,7 +188,7 @@ def test_dry_run_only_reads(ipod: Path, data_home: Path) -> None:
     assert not data_home.exists()
 
 
-@pytest.mark.parametrize("step", ["save_backup", "install"])
+@pytest.mark.parametrize("step", ["save_backup", "replace_database_files"])
 def test_failure_keeps_the_music(ipod: Path, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """If the database can't be replaced, everything stays as it was."""
     before = files_in(ipod)

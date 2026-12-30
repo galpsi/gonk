@@ -16,7 +16,7 @@ from mutagen.easymp4 import EasyMP4
 from gonk.add import Added, AddError, add_music
 from gonk.backup import list_backups
 from gonk.cli import main
-from gonk.edit import EditError, edit
+from gonk.edit import EditError, edit_database
 from gonk.gpod import DatabaseError
 from gonk.ipod_files import write_checked
 from gonk.mapping import TagMapping
@@ -223,9 +223,9 @@ def test_file_that_changes_meanwhile(
     def edit_and_change(*args: Any, **options: Any) -> Any:
         """Change the music file after the database was checked."""
         mp3.write_bytes(mp3.read_bytes() + b"more")
-        return edit(*args, **options)
+        return edit_database(*args, **options)
 
-    monkeypatch.setattr("gonk.add.edit", edit_and_change)
+    monkeypatch.setattr("gonk.add.edit_database", edit_and_change)
     with pytest.raises(AddError, match="changed while"):
         add_music(ipod, [str(mp3)], PLAIN)
     assert files_in(ipod) == before
@@ -236,7 +236,7 @@ def test_failure_before_the_database_is_replaced(
 ) -> None:
     """The copied music is deleted again if the database stays the old one."""
     before = files_in(ipod)
-    monkeypatch.setattr("gonk.edit.install", fail)
+    monkeypatch.setattr("gonk.edit.replace_database_files", fail)
     with pytest.raises(OSError, match="Input/output"):
         add_music(ipod, [str(mp3)], PLAIN)
     assert files_in(ipod) == before
@@ -265,7 +265,7 @@ def test_music_is_kept_if_the_database_cannot_be_read(
         (mountpoint / ITUNES / "iTunesDB").write_bytes(b"damaged")
         fail()
 
-    monkeypatch.setattr("gonk.edit.install", damage)
+    monkeypatch.setattr("gonk.edit.replace_database_files", damage)
     with pytest.raises(OSError, match="Input/output"):
         add_music(ipod, [str(mp3)], PLAIN)
     with pytest.raises(DatabaseError):
@@ -283,10 +283,10 @@ def test_music_is_on_the_disk_before_the_database(
         """Note when the database is changed for real."""
         if not dry_run:
             steps.append("database")
-        return edit(*args, dry_run=dry_run)
+        return edit_database(*args, dry_run=dry_run)
 
     monkeypatch.setattr("gonk.add.sync_folder", lambda folder: steps.append(folder.name))
-    monkeypatch.setattr("gonk.add.edit", record_edit)
+    monkeypatch.setattr("gonk.add.edit_database", record_edit)
     [track] = add_music(ipod, [str(mp3)], PLAIN).tracks
     assert steps == [track.ipod_path.split(":")[3], "database"]
 
@@ -325,10 +325,12 @@ def test_file_that_appears_meanwhile(
     def edit_and_create(*args: Any, **options: Any) -> Any:
         """Create the file after its name was chosen."""
         other.write_bytes(b"other")
-        return edit(*args, **options)
+        return edit_database(*args, **options)
 
-    monkeypatch.setattr("gonk.add._free_path", lambda *_: ":iPod_Control:Music:F00:gonk000001")
-    monkeypatch.setattr("gonk.add.edit", edit_and_create)
+    monkeypatch.setattr(
+        "gonk.add._choose_unused_path", lambda *_: ":iPod_Control:Music:F00:gonk000001"
+    )
+    monkeypatch.setattr("gonk.add.edit_database", edit_and_create)
     with pytest.raises(FileExistsError):
         add_music(ipod, [str(mp3)], PLAIN)
     assert other.read_bytes() == b"other"
@@ -434,7 +436,7 @@ def test_empty_playlist_file(
     (ipod / ITUNES / "OTGPlaylistInfo_2").touch()
     before = files_in(ipod)
     with monkeypatch.context() as patch:
-        patch.setattr("gonk.edit.install", fail)
+        patch.setattr("gonk.edit.replace_database_files", fail)
         assert main(["add", str(ipod), str(mp3)]) == 1
     assert files_in(ipod) == before
     capsys.readouterr()
@@ -490,7 +492,7 @@ def test_file_that_cannot_be_deleted(
             fail()
         unlink(path, missing_ok=missing_ok)
 
-    monkeypatch.setattr("gonk.edit.install", fail)
+    monkeypatch.setattr("gonk.edit.replace_database_files", fail)
     monkeypatch.setattr(Path, "unlink", fail_on_mp3)
     with pytest.raises(OSError, match="Input/output"):
         add_music(ipod, [str(mp3), str(m4a)], PLAIN)

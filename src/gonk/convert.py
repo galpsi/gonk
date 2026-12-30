@@ -76,10 +76,12 @@ def read_original(path: StrPath) -> Original | None:
     )
 
 
-def estimate(path: StrPath, original: Original, conversion: Conversion) -> AudioDetails:
+def estimate_converted_details(
+    path: StrPath, original: Original, conversion: Conversion
+) -> AudioDetails:
     """Return what a file's details would be after converting it. The size is only a guess."""
     status = Path(path).stat()
-    rate = _output_rate(original)
+    rate = _output_sample_rate(original)
     samples_per_second = rate * min(original.channels, MAX_CHANNELS)
     if conversion.format is AudioFormat.ALAC:
         bitrate = samples_per_second * MAX_BITS_PER_SAMPLE * LOSSLESS_RATIO / 1000
@@ -107,7 +109,7 @@ def check_ffmpeg() -> None:
         raise ConvertError("gonk needs ffmpeg to convert FLAC and Ogg files. Please install it")
 
 
-def convert_all(
+def convert_files(
     originals: dict[str, Original],
     folder: Path,
     conversion: Conversion,
@@ -124,7 +126,7 @@ def convert_all(
     }
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
         tasks = [
-            pool.submit(_convert, source, original, targets[source], conversion)
+            pool.submit(_convert_file, source, original, targets[source], conversion)
             for source, original in originals.items()
         ]
         try:
@@ -138,10 +140,10 @@ def convert_all(
     return targets
 
 
-def _convert(source: str, original: Original, target: Path, conversion: Conversion) -> None:
+def _convert_file(source: str, original: Original, target: Path, conversion: Conversion) -> None:
     """Convert one music file, and check the result."""
     result = subprocess.run(
-        _command(source, original, target, conversion),
+        _ffmpeg_command(source, original, target, conversion),
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -149,7 +151,9 @@ def _convert(source: str, original: Original, target: Path, conversion: Conversi
     # For a damaged Ogg file, ffmpeg prints this but reports success. Other messages can be about
     # the cover art, which isn't used.
     if result.returncode or "CRC mismatch" in result.stderr:
-        raise ConvertError(f"{source}: Could not convert the file: {_first_error(result.stderr)}")
+        raise ConvertError(
+            f"{source}: Could not convert the file: {_first_ffmpeg_error(result.stderr)}"
+        )
     try:
         length_ms = read_audio(target).length_ms
     except AudioError as error:
@@ -161,7 +165,7 @@ def _convert(source: str, original: Original, target: Path, conversion: Conversi
         )
 
 
-def _command(
+def _ffmpeg_command(
     source: str, original: Original, target: Path, conversion: Conversion
 ) -> list[str | Path]:
     """Return the ffmpeg command for one music file."""
@@ -172,7 +176,7 @@ def _command(
     command += ["-i", f"file:{source}"]
     # Only the sound: cover art would be a video track, and chapters a text track.
     command += ["-map", "0:a:0", "-map_chapters", "-1"]
-    if filters := _filters(original, conversion.format):
+    if filters := _ffmpeg_filters(original, conversion.format):
         command += ["-af", ",".join(filters)]
     if conversion.format is AudioFormat.ALAC:
         command += ["-c:a", "alac"]
@@ -181,20 +185,20 @@ def _command(
     return [*command, target]
 
 
-def _filters(original: Original, audio_format: AudioFormat) -> list[str]:
+def _ffmpeg_filters(original: Original, audio_format: AudioFormat) -> list[str]:
     """Return the ffmpeg filters that turn the sound into what iPods play."""
     filters = []
     if original.channels > MAX_CHANNELS:
         filters.append("aformat=channel_layouts=stereo")
     if original.sample_rate > MAX_SAMPLE_RATE:
-        filters.append(f"aresample={_output_rate(original)}")
+        filters.append(f"aresample={_output_sample_rate(original)}")
     if audio_format is AudioFormat.ALAC:
         # Dither hides the rounding from 24 to 16 bits. 16-bit sound stays exactly the same.
         filters.append("aresample=osf=s16p:dither_method=triangular")
     return filters
 
 
-def _output_rate(original: Original) -> int:
+def _output_sample_rate(original: Original) -> int:
     """Return the sample rate after converting. Rates that iPods play stay the same."""
     if original.sample_rate <= MAX_SAMPLE_RATE:
         return original.sample_rate
@@ -202,7 +206,7 @@ def _output_rate(original: Original) -> int:
     return 44100 if original.sample_rate % 44100 == 0 else 48000
 
 
-def _first_error(output: str) -> str:
+def _first_ffmpeg_error(output: str) -> str:
     """Return ffmpeg's first message, without the names of its parts in brackets."""
     first = output.strip().partition("\n")[0]
     return re.sub(r"^(\[[^]]*\] )+", "", first) or "ffmpeg stopped without a message"

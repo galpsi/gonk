@@ -45,12 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"gonk {__version__}")
     commands = parser.add_subparsers(dest="command", title="commands")
     ls = commands.add_parser("ls", help="list an iPod's playlists and tracks")
-    _add_mountpoint(ls)
-    ls.set_defaults(run=_ls)
+    _add_mountpoint_argument(ls)
+    ls.set_defaults(run=_run_ls)
 
     backup_parser = commands.add_parser("backup", help="save an iPod's database on this computer")
-    _add_mountpoint(backup_parser)
-    backup_parser.set_defaults(run=_backup)
+    _add_mountpoint_argument(backup_parser)
+    backup_parser.set_defaults(run=_run_backup)
 
     restore_parser = commands.add_parser(
         "restore",
@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Put a saved database back on an iPod. Music files aren't part of a backup, "
         "so songs deleted since then would be listed but not play.",
     )
-    _add_mountpoint(restore_parser)
+    _add_mountpoint_argument(restore_parser)
     action = restore_parser.add_mutually_exclusive_group()
     action.add_argument("--list", action="store_true", help="only list this iPod's backups")
     action.add_argument(
@@ -70,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="BACKUP",
         help="the name of the backup to use, instead of the newest one you made",
     )
-    restore_parser.set_defaults(run=_restore)
+    restore_parser.set_defaults(run=_run_restore)
 
     preview_parser = commands.add_parser(
         "preview", help="show what an iPod would get from music files, without needing one"
@@ -78,8 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     preview_parser.add_argument(
         "files", nargs="+", metavar="FILE", help="a FLAC, MP3, M4A, M4B or Ogg file"
     )
-    _add_mapping(preview_parser)
-    preview_parser.set_defaults(run=_preview)
+    _add_mapping_option(preview_parser)
+    preview_parser.set_defaults(run=_run_preview)
 
     add_parser = commands.add_parser(
         "add",
@@ -87,15 +87,15 @@ def build_parser() -> argparse.ArgumentParser:
         description="Add music files to an iPod. Songs that it already has are skipped. FLAC and "
         "Ogg files are converted with ffmpeg.",
     )
-    _add_mountpoint(add_parser)
+    _add_mountpoint_argument(add_parser)
     add_parser.add_argument(
         "files", nargs="+", metavar="FILE", help="an MP3, M4A, FLAC or Ogg file"
     )
-    _add_mapping(add_parser)
+    _add_mapping_option(add_parser)
     add_parser.add_argument(
         "--dry-run", action="store_true", help="check everything, but don't change the iPod"
     )
-    add_parser.set_defaults(run=_add)
+    add_parser.set_defaults(run=_run_add)
 
     rm_parser = commands.add_parser(
         "rm",
@@ -104,24 +104,24 @@ def build_parser() -> argparse.ArgumentParser:
         "to match every option that is given. The whole text has to match, but upper and lower "
         "case don't matter. Podcasts are left alone.",
     )
-    _add_mountpoint(rm_parser)
+    _add_mountpoint_argument(rm_parser)
     for field in SEARCH_FIELDS:
         rm_parser.add_argument(f"--{field}", help=f"remove songs with this {field}")
     rm_parser.add_argument("--yes", action="store_true", help="don't ask before removing")
     rm_parser.add_argument(
         "--dry-run", action="store_true", help="list the songs, but don't change the iPod"
     )
-    rm_parser.set_defaults(run=_rm)
+    rm_parser.set_defaults(run=_run_rm)
     return parser
 
 
-def _add_mapping(parser: argparse.ArgumentParser) -> None:
+def _add_mapping_option(parser: argparse.ArgumentParser) -> None:
     """Add the option that fills iPod fields from scripts."""
     parser.add_argument(
         "--map",
         action="append",
         default=[],
-        type=_field_and_script,
+        type=_split_field_and_script,
         metavar="FIELD=SCRIPT",
         help="fill an iPod field from a title-formatting script, such as "
         "'album=[$year(%%date%%): ]%%album%%'. This is used instead of the config file's script "
@@ -129,12 +129,12 @@ def _add_mapping(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_mountpoint(parser: argparse.ArgumentParser) -> None:
+def _add_mountpoint_argument(parser: argparse.ArgumentParser) -> None:
     """Add the argument that says which iPod to use."""
     parser.add_argument("mountpoint", help="folder where the iPod is mounted, such as /media/ipod")
 
 
-def _field_and_script(argument: str) -> tuple[str, str]:
+def _split_field_and_script(argument: str) -> tuple[str, str]:
     """Split the value of --map into an iPod field and a script."""
     field, equals, script = argument.partition("=")
     if not equals:
@@ -166,19 +166,19 @@ def main(argv: list[str] | None = None) -> int:
     return exit_code
 
 
-def _ls(args: argparse.Namespace) -> int:
+def _run_ls(args: argparse.Namespace) -> int:
     """Run `gonk ls`."""
     print(format_library(read_library(args.mountpoint)))
     return 0
 
 
-def _backup(args: argparse.Namespace) -> int:
+def _run_backup(args: argparse.Namespace) -> int:
     """Run `gonk backup`."""
     print(f"Saved the iPod's database in {printable(str(back_up(args.mountpoint).folder))}")
     return 0
 
 
-def _restore(args: argparse.Namespace) -> int:
+def _run_restore(args: argparse.Namespace) -> int:
     """Run `gonk restore`."""
     if args.list:
         print(format_backups(list_backups(args.mountpoint)))
@@ -196,16 +196,16 @@ def _restore(args: argparse.Namespace) -> int:
             folder = printable(str(result.previous.folder))
             print(f"The iPod had no database. Its other files were saved in {folder}")
         elif result.previous:
-            print(f"To undo this: {_restore_command(args.mountpoint, result.previous)}")
+            print(f"To undo this: {_format_restore_command(args.mountpoint, result.previous)}")
     return 0
 
 
-def _restore_command(mountpoint: str, backup: Backup) -> str:
+def _format_restore_command(mountpoint: str, backup: Backup) -> str:
     """Return the command that puts a backup back."""
     return printable(shlex.join(["gonk", "restore", mountpoint, "--from", backup.name]))
 
 
-def _add(args: argparse.Namespace) -> int:
+def _run_add(args: argparse.Namespace) -> int:
     """Run `gonk add`."""
     result = add(
         args.mountpoint,
@@ -217,12 +217,12 @@ def _add(args: argparse.Namespace) -> int:
     )
     print(format_added(result))
     if result.backup:
-        print(f"To undo this: {_restore_command(args.mountpoint, result.backup)}")
+        print(f"To undo this: {_format_restore_command(args.mountpoint, result.backup)}")
         print("That leaves the copied music files on the iPod, where they only take up space.")
     return 0
 
 
-def _rm(args: argparse.Namespace) -> int:
+def _run_rm(args: argparse.Namespace) -> int:
     """Run `gonk rm`."""
     options = {field: getattr(args, field) for field in SEARCH_FIELDS}
     wanted = {field: text for field, text in options.items() if text is not None}
@@ -232,7 +232,7 @@ def _rm(args: argparse.Namespace) -> int:
         return 0
     # Find out whether it would work before asking.
     check = remove(args.mountpoint, found.songs, dry_run=True)
-    print(format_found(found, check.left_out))
+    print(format_found(found, check.playlist_files_not_kept))
     if args.dry_run:
         print("Nothing was changed.")
         return 0
@@ -262,7 +262,7 @@ def _show_progress(done: int, total: int) -> None:
     print(f"Converted {done} of {total} files", end=end, file=sys.stderr, flush=True)
 
 
-def _preview(args: argparse.Namespace) -> int:
+def _run_preview(args: argparse.Namespace) -> int:
     """Run `gonk preview`. Files that can't be read don't stop the others."""
     mapping = create_mapping(dict(args.map))
     exit_code = 0

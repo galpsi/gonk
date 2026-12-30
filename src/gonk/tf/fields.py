@@ -26,23 +26,26 @@ class Value(NamedTuple):
 MISSING = Value("?", False)
 
 
-def look_up(name: str, fields: Fields) -> Value:
+def look_up_field(name: str, fields: Fields) -> Value:
     """Return the value of %name%, where `name` is in lower case."""
     if name == "track artist":
-        artist, album_artist = look_up("artist", fields), look_up("album artist", fields)
+        artist, album_artist = (
+            look_up_field("artist", fields),
+            look_up_field("album artist", fields),
+        )
         if artist == album_artist:
             return MISSING
         # foo_dop turns "A & B" into "B" when the album artist is "A".
         return Value(artist.text.removeprefix(f"{album_artist.text} & "), True)
     if name == "tracknumber":
-        number = join(fields.get(name, []))
+        number = join_values(fields.get(name, []))
         return Value(f"0{number.text}", True) if re.fullmatch("[0-9]", number.text) else number
     for tag in FALLBACKS.get(name, (name,)):
         if tag in fields:
-            return join(fields[tag])
+            return join_values(fields[tag])
     return MISSING
 
 
-def join(values: list[str]) -> Value:
+def join_values(values: list[str]) -> Value:
     """Join a tag's values the way foobar2000 displays them."""
     return Value(", ".join(values), True) if values else MISSING

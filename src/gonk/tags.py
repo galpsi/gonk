@@ -119,7 +119,7 @@ def read_tags(path: StrPath) -> Tags:
     tags: Tags = {}
     for source in sources:
         # Earlier sources win, so a custom tag never replaces a standard one.
-        for name, values in _tidy(source).items():
+        for name, values in _tidy_tags(source).items():
             tags.setdefault(name, values)
     if "year" in tags:
         tags.setdefault("date", tags["year"])
@@ -145,22 +145,22 @@ def _id3_tags(audio: Any) -> list[Tags]:
     for frame in (audio.tags or {}).values():
         kind = frame.FrameID
         if kind == "TXXX":
-            _add_new(fallback, frame.desc.lower(), frame.text)
+            _add_new_values(fallback, frame.desc.lower(), frame.text)
         elif kind == "TIT1":
             # iTunes 12.5 moved the grouping to GRP1, but other programs still use TIT1.
-            _add_new(fallback, "grouping", frame.text)
+            _add_new_values(fallback, "grouping", frame.text)
         elif kind == "COMM":
             # Comments with another description are mostly data that programs keep there.
             if not frame.desc:
-                _add_new(standard, "comment", frame.text)
+                _add_new_values(standard, "comment", frame.text)
             elif frame.desc == "ID3v1 Comment":
-                _add_new(fallback, "comment", frame.text)
+                _add_new_values(fallback, "comment", frame.text)
         elif kind in ("TDRC", "TDOR", "TDRL"):
             # mutagen reads 22/09/1997 as the year 22.
             dates = [str(date) for date in frame.text if (date.year or 0) >= 1000]
-            _add_new(standard, ID3_NAMES[kind], dates)
+            _add_new_values(standard, ID3_NAMES[kind], dates)
         elif kind in ID3_NAMES:
-            _add_new(standard, ID3_NAMES[kind], frame.text)
+            _add_new_values(standard, ID3_NAMES[kind], frame.text)
     return [standard, fallback]
 
 
@@ -175,7 +175,7 @@ def _mp4_tags(audio: Any) -> list[Tags]:
         elif key.startswith("----:"):
             name = key.split(":", 2)[2].lower()
             texts = [bytes(value).decode("utf-8", errors="replace") for value in values]
-            _add_new(custom, name, texts)
+            _add_new_values(custom, name, texts)
         elif key == "cpil" and values:
             standard["itunescompilation"] = ["1"]
         elif key in ("trkn", "disk") and values:
@@ -188,13 +188,13 @@ def _mp4_tags(audio: Any) -> list[Tags]:
     return [standard, custom]
 
 
-def _add_new(tags: Tags, name: str, values: list[str]) -> None:
+def _add_new_values(tags: Tags, name: str, values: list[str]) -> None:
     """Add the values a tag doesn't have yet. Files can hold the same tag more than once."""
     known = tags.setdefault(name, [])
     known.extend(value for value in values if value not in known)
 
 
-def _tidy(source: Tags) -> Tags:
+def _tidy_tags(source: Tags) -> Tags:
     """Drop blank values, use the usual names, and split numbers such as 4/9."""
     tags: Tags = {}
     for name, values in source.items():
@@ -202,8 +202,8 @@ def _tidy(source: Tags) -> Tags:
         if filled:
             tags[name] = filled
     _rename_aliases(tags)
-    _split_total(tags, "tracknumber", "totaltracks")
-    _split_total(tags, "discnumber", "totaldiscs")
+    _split_number_and_total(tags, "tracknumber", "totaltracks")
+    _split_number_and_total(tags, "discnumber", "totaldiscs")
     return tags
 
 
@@ -214,7 +214,7 @@ def _rename_aliases(tags: Tags) -> None:
             tags.setdefault(name, tags.pop(alias))
 
 
-def _split_total(tags: Tags, number_name: str, total_name: str) -> None:
+def _split_number_and_total(tags: Tags, number_name: str, total_name: str) -> None:
     """Split a number such as 4/9 into a number and a total."""
     if number_name in tags:
         number, slash, total = tags[number_name][0].partition("/")

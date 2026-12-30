@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gonk.backup import Backup
-from gonk.edit import edit
+from gonk.edit import edit_database
 from gonk.errors import GonkError
 from gonk.gpod import Database, Track, TrackChanges
-from gonk.ipod_copy import open_ipod, unread_playlists
-from gonk.ipod_files import read_state
-from gonk.music_files import delete_unlisted
+from gonk.ipod_copy import list_unread_playlists, open_ipod
+from gonk.ipod_files import read_database_files
+from gonk.music_files import delete_unlisted_files
 from gonk.types import StrPath
 
 
@@ -34,11 +34,11 @@ class Found:
 class Removed:
     """What `remove_songs` did, or would do.
 
-    `left_out` is the same as in `Added`. `files_left` has the music files that may still
-    be on the iPod. There is no backup after a dry run.
+    `playlist_files_not_kept` is the same as in `Added`. `files_left` has the music files that
+    may still be on the iPod. There is no backup after a dry run.
     """
 
-    left_out: list[str]
+    playlist_files_not_kept: list[str]
     files_left: list[Path]
     backup: Backup | None
 
@@ -67,7 +67,7 @@ def remove_songs(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool 
     """Remove songs that `find_songs` found, and delete their music files.
 
     With `dry_run`, the change is only checked. Raises `RemoveError`, or any of the errors of
-    `edit`. If this fails, no music files are deleted.
+    `edit_database`. If this fails, no music files are deleted.
     """
 
     def change(db: Database) -> TrackChanges:
@@ -78,12 +78,12 @@ def remove_songs(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool 
         db.remove_tracks(songs.keys())
         return TrackChanges(removed=frozenset(songs))
 
-    left_out = unread_playlists(read_state(mountpoint))
+    playlist_files_not_kept = list_unread_playlists(read_database_files(mountpoint))
     if dry_run:
-        edit(mountpoint, change, dry_run=True)
-        return Removed(left_out, [], None)
+        edit_database(mountpoint, change, dry_run=True)
+        return Removed(playlist_files_not_kept, [], None)
     try:
-        backup = edit(mountpoint, change)
+        backup = edit_database(mountpoint, change)
     except (GonkError, OSError) as error:
         # The new database can already be in place, but it may not be safely on the disk yet.
         # Keeping the files means that either database works.
@@ -91,14 +91,15 @@ def remove_songs(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool 
             f"{error}. No music files were deleted, so if the songs are no longer listed, "
             "gonk restore brings them back"
         ) from error
-    return Removed(left_out, delete_unlisted(mountpoint, songs.values()), backup)
+    files_left = delete_unlisted_files(mountpoint, songs.values())
+    return Removed(playlist_files_not_kept, files_left, backup)
 
 
 def _same_text(text: str, other: str) -> bool:
     """Compare text, ignoring case and whether accents are separate characters."""
-    return _comparable(text) == _comparable(other)
+    return _comparable_text(text) == _comparable_text(other)
 
 
-def _comparable(text: str) -> str:
+def _comparable_text(text: str) -> str:
     """Return text in the form that `_same_text` compares."""
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())

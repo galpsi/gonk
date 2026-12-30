@@ -12,7 +12,7 @@ from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
-from gonk.ipod_files import install, read_state
+from gonk.ipod_files import read_database_files, replace_database_files
 from gonk.mapping import MappedTrack, TagMapping
 from gonk.remove import Found, Removed, find_songs, remove_songs
 from gonk.tags import TagError, read_tags
@@ -57,7 +57,7 @@ def back_up(mountpoint: StrPath) -> Backup:
     """Save an iPod's database on the computer. This only reads from the iPod."""
     _check_mountpoint(mountpoint)
     try:
-        return backup.save_backup(read_ipod_ids(mountpoint), read_state(mountpoint))
+        return backup.save_backup(read_ipod_ids(mountpoint), read_database_files(mountpoint))
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
@@ -97,12 +97,12 @@ def restore(mountpoint: StrPath, name: str | None = None, *, dry_run: bool = Fal
     try:
         ipod_ids = read_ipod_ids(mountpoint)
         chosen = backup.find_backup(ipod_ids, name)
-        new, current = backup.load_state(chosen), read_state(mountpoint)
+        new, current = backup.load_backup_files(chosen), read_database_files(mountpoint)
         if new == current or dry_run:
             return Restored(chosen, new != current, None)
         if current:
             previous = backup.save_backup(ipod_ids, current, is_automatic=True)
-        install(mountpoint, new, current)
+        replace_database_files(mountpoint, new, current)
     except (GonkError, OSError) as error:
         message = str(error)
         if previous:

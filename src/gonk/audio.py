@@ -54,7 +54,7 @@ def read_audio(path: StrPath) -> AudioDetails:
     except Exception as error:
         # Damaged files can make mutagen raise almost anything, not only MutagenError.
         raise AudioError(f"Could not read the file: {error}") from error
-    audio_format = _format(audio)
+    audio_format = _detect_format(audio)
     if has_video:
         raise AudioError("gonk doesn't add files with video")
     info = audio.info
@@ -88,7 +88,7 @@ def _has_video(path: StrPath) -> bool:
         return any(track[b"mdia", b"hdlr"].read(file)[1][8:12] == b"vide" for track in tracks)
 
 
-def _format(audio: Any) -> AudioFormat:
+def _detect_format(audio: Any) -> AudioFormat:
     """Return the format of an open file, or raise `AudioError` if iPods don't play it."""
     if isinstance(audio, MP3) and audio.info.layer == 3:
         return AudioFormat.MP3
