@@ -31,6 +31,11 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It doesn't put the track in the library playlist. | Adds it there too | test |
 | It doesn't set the file size, the dates, `type1` and `type2` (MP3 or not, variable bitrate), or that there is no artwork. | Fills them in as foo_dop does | test, real databases |
 
+## Changing a track
+| What libgpod does | What gonk does | Known from |
+|---|---|---|
+| It has no function for changing tags. Programs write to the fields of `Itdb_Track` themselves. | Frees the old text with `g_free`, and puts in a copy made with `g_strdup` | `itdb.h` |
+
 ## Removing a track
 | What libgpod does | What gonk does | Known from |
 |---|---|---|
@@ -49,6 +54,7 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It fills in the values that a smart playlist rule doesn't use. | Compares rules after doing the same, with `itdb_splr_validate` | test |
 | In yes-or-no rules, such as "Compilation is set", it also clears the main value, although `itdb.h` says it should be 1. | Refuses to change the database | test |
 | It writes `checked` and `checkrules` as 0 or 1, whatever the number was. | Treats every number but 0 as the same | test |
+| Text that isn't valid UTF-8 makes it crash, or write a database that has lost tracks. | Only writes valid UTF-8. The check before saving finds lost tracks | seen while testing |
 | It gives tracks new `id`s. `dbid` stays the same. | Identifies tracks by `dbid` | source |
 | It puts the tracks in the same order as the library playlist. `Play Counts` and on-the-go files refer to tracks by position, so older ones can then point at the wrong songs. | Treats the three as one set ([ADR 0003](adr/0003-back-up-and-replace-the-ipod-database.md)) | source |
 

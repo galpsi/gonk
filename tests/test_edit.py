@@ -10,9 +10,9 @@ from conftest import add_tracks, writing_functions
 from helpers import ITUNES, files_in, playlist_file, snapshot
 
 from gonk import backup
-from gonk.edit import EditError, edit
+from gonk.edit import EditError, edit_database
 from gonk.gpod import Database, DatabaseError, TrackChanges
-from gonk.gpod.raw import lost_text
+from gonk.gpod.raw import find_lost_text
 from gonk.gpod.structs import (
     Itdb_Chapterdata,
     Itdb_iTunesDB,
@@ -20,8 +20,8 @@ from gonk.gpod.structs import (
     Itdb_SPLRule,
     Itdb_Track,
 )
-from gonk.gpod.values import addresses, text
-from gonk.ipod_files import IpodFileError, read_state
+from gonk.gpod.values import copy_text, list_addresses
+from gonk.ipod_files import IpodFileError, read_database_files
 
 NO_CHANGES = TrackChanges()
 PODCAST = {"title": "Episode", "podcasturl": "https://example.com/1.mp3", "mediatype": 4}
@@ -29,13 +29,13 @@ PODCAST = {"title": "Episode", "podcasturl": "https://example.com/1.mp3", "media
 
 def tracks_in(db: Database) -> list[Itdb_Track]:
     """Return the C tracks of an open database."""
-    pointers = addresses(db._open_itdb().contents.tracks)
+    pointers = list_addresses(db._open_itdb().contents.tracks)
     return [cast(address, POINTER(Itdb_Track)).contents for address in pointers]
 
 
 def playlists_in(db: Database) -> list[Itdb_Playlist]:
     """Return the C playlists of an open database."""
-    pointers = addresses(db._open_itdb().contents.playlists)
+    pointers = list_addresses(db._open_itdb().contents.playlists)
     return [cast(address, POINTER(Itdb_Playlist)).contents for address in pointers]
 
 
@@ -48,7 +48,6 @@ def rename_first(db: Database) -> TrackChanges:
     """Give the first track another title, and say so."""
     _, glib = writing_functions()
     track = tracks_in(db)[0]
-    glib.g_free.argtypes = [c_void_p]
     glib.g_free(track.title)
     track.title = glib.g_strdup(b"Renamed")
     return TrackChanges(edited=frozenset({track.dbid}))
@@ -100,7 +99,9 @@ def library(fake_ipod: Path) -> Path:
 
         smart = gpod.itdb_playlist_new(b"Smart", True)
         gpod.itdb_playlist_add(itdb, smart, -1)
-        rule = cast(next(addresses(smart.contents.splrules.rules)), POINTER(Itdb_SPLRule)).contents
+        rule = cast(
+            next(list_addresses(smart.contents.splrules.rules)), POINTER(Itdb_SPLRule)
+        ).contents
         rule.string = glib.g_strdup(b"Bj\xc3\xb6rk")
         db.write()
     return fake_ipod
@@ -125,14 +126,14 @@ def test_the_library_fixture_has_everything(library: Path) -> None:
 def test_changing_nothing_keeps_everything(library: Path) -> None:
     """Tracks, chapters, podcasts, playlists and smart playlist rules all survive a write."""
     before = snapshot(library)
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     assert snapshot(library) == before
 
 
 def test_change_is_made_and_backed_up(library: Path) -> None:
     """Only the changed track is different, and the old database can be restored."""
-    old, before = read_state(library), snapshot(library)
-    saved = edit(library, rename_first)
+    old, before = read_database_files(library), snapshot(library)
+    saved = edit_database(library, rename_first)
     after = snapshot(library)
     first, *others = before.tracks
     assert after.tracks[first] == {**before.tracks[first], "title": "Renamed"}
@@ -140,7 +141,7 @@ def test_change_is_made_and_backed_up(library: Path) -> None:
     assert others
     assert saved
     assert saved.is_automatic
-    assert backup.load_state(saved) == old
+    assert backup.load_backup_files(saved) == old
 
 
 def test_dry_run_only_reads(library: Path, data_home: Path) -> None:
@@ -153,7 +154,7 @@ def test_dry_run_only_reads(library: Path, data_home: Path) -> None:
         return rename_first(db)
 
     before = files_in(library)
-    assert edit(library, change, dry_run=True) is None
+    assert edit_database(library, change, dry_run=True) is None
     assert files_in(library) == before
     assert not data_home.exists()
     assert calls
@@ -162,16 +163,16 @@ def test_dry_run_only_reads(library: Path, data_home: Path) -> None:
 def test_dry_run_reports_a_bad_change(library: Path) -> None:
     """A dry run finds the same problems as a real one."""
     with pytest.raises(EditError, match="other tracks"):
-        edit(library, change_rating, dry_run=True)
+        edit_database(library, change_rating, dry_run=True)
 
 
 def test_new_plays_are_added_once(library: Path) -> None:
     """The iPod's own record of plays goes into the database, and is then removed."""
     plays = library / ITUNES / "Play Counts"
     plays.write_bytes(play_counts([2, 1, 0, 0]))
-    saved = edit(library, change_nothing)
+    saved = edit_database(library, change_nothing)
     assert [track["playcount"] for track in snapshot(library).tracks.values()] == [7, 1, 0, 0]
-    assert set(read_state(library)) == {"iTunesDB"}
+    assert set(read_database_files(library)) == {"iTunesDB"}
     assert saved
     assert (saved.folder / "Play Counts").read_bytes() == play_counts([2, 1, 0, 0])
 
@@ -181,11 +182,11 @@ def test_on_the_go_playlists_become_normal_ones(library: Path) -> None:
     data = playlist_file(1)
     (library / ITUNES / "OTGPlaylistInfo").write_bytes(data)
     (library / ITUNES / "OTGPlaylistInfo_1").write_bytes(data)
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     after = snapshot(library)
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     assert snapshot(library) == after
-    assert set(read_state(library)) == {"iTunesDB"}
+    assert set(read_database_files(library)) == {"iTunesDB"}
     second = list(after.tracks)[1]
     assert [playlist["members"] for playlist in after.playlists[-2:]] == [[second], [second]]
 
@@ -194,7 +195,7 @@ def test_leftover_on_the_go_files(library: Path) -> None:
     """libgpod only deletes the first file, so the others are playlists it already added."""
     before = snapshot(library)
     (library / ITUNES / "OTGPlaylistInfo_1").write_bytes(b"leftover")
-    saved = edit(library, change_nothing)
+    saved = edit_database(library, change_nothing)
     assert snapshot(library) == before
     assert saved
     assert (saved.folder / "OTGPlaylistInfo_1").read_bytes() == b"leftover"
@@ -214,7 +215,7 @@ def test_adding_a_track(library: Path) -> None:
         return TrackChanges(added=frozenset({track.contents.dbid}))
 
     before = snapshot(library)
-    edit(library, add)
+    edit_database(library, add)
     after = snapshot(library)
     [new] = after.tracks.keys() - before.tracks.keys()
     assert after.tracks[new]["title"] == "New"
@@ -273,7 +274,7 @@ def test_removing_a_track(library: Path) -> None:
         return TrackChanges(removed=frozenset({track_id}))
 
     before = snapshot(library)
-    edit(library, remove)
+    edit_database(library, remove)
     after = snapshot(library)
     assert len(after.tracks) == len(before.tracks) - 1
     assert after == before.without(frozenset(list(before.tracks)[:1]))
@@ -290,6 +291,18 @@ def change_unknown_chapter_value(db: Database) -> TrackChanges:
     book = tracks_in(db)[1]
     cast(book.chapterdata, POINTER(Itdb_Chapterdata)).contents.unk024 = 7
     return NO_CHANGES
+
+
+def change_title(db: Database) -> TrackChanges:
+    """Change a tag without saying so."""
+    rename_first(db)
+    return NO_CHANGES
+
+
+def change_rating_and_title(db: Database) -> TrackChanges:
+    """Change a song's rating along with its tags."""
+    tracks_in(db)[0].rating = 20
+    return rename_first(db)
 
 
 def lose_playlist_entry(db: Database) -> TrackChanges:
@@ -327,6 +340,8 @@ def edit_instead_of_adding(db: Database) -> TrackChanges:
         keep_removed_track,
         edit_instead_of_adding,
         change_rating,
+        change_title,
+        change_rating_and_title,
         change_podcast,
         change_rule,
         change_unknown_rule_value,
@@ -339,7 +354,7 @@ def test_changes_to_anything_else_are_refused(library: Path, change: Any) -> Non
     """The iPod isn't written if something changed that wasn't meant to."""
     before = files_in(library)
     with pytest.raises(EditError, match="other tracks or playlists"):
-        edit(library, change)
+        edit_database(library, change)
     assert files_in(library) == before
 
 
@@ -347,14 +362,14 @@ def test_a_change_that_is_not_written_correctly(library: Path) -> None:
     """The result has to be what the change made, also for the tracks it was meant to touch."""
 
     def too_large(db: Database) -> TrackChanges:
-        """Set a value that only fits in memory: the file keeps the rating in a single byte."""
-        track = tracks_in(db)[0]
+        """Set a rating that only fits in memory. The file keeps one byte, so it stays 0."""
+        track = tracks_in(db)[1]
         track.rating = 256
         return TrackChanges(edited=frozenset({track.dbid}))
 
     before = files_in(library)
     with pytest.raises(EditError, match="intended changes"):
-        edit(library, too_large)
+        edit_database(library, too_large)
     assert files_in(library) == before
 
 
@@ -371,7 +386,7 @@ def test_removed_track_left_in_a_playlist(library: Path) -> None:
 
     before = files_in(library)
     with pytest.raises(DatabaseError, match="playlist has a track"):
-        edit(library, change)
+        edit_database(library, change)
     assert files_in(library) == before
 
 
@@ -406,7 +421,7 @@ def test_damaged_text_is_not_lost(
     replace_in_database(library, old.encode(encoding), new.encode(encoding, errors="surrogatepass"))
     before = files_in(library)
     with pytest.raises(EditError, match=f"such as {shown}$"):
-        edit(library, change_nothing)
+        edit_database(library, change_nothing)
     assert files_in(library) == before
 
 
@@ -418,7 +433,7 @@ def test_text_that_loses_nothing_readable(library: Path, new: str, kept: str) ->
     replace_in_database(
         library, "One".encode("utf-16-le"), new.encode("utf-16-le", errors="surrogatepass")
     )
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     assert next(iter(snapshot(library).tracks.values()))["title"] == kept
 
 
@@ -432,24 +447,24 @@ def test_text_in_utf_8(library: Path) -> None:
     data[start : start + 4] = (2).to_bytes(4, "little")
     data[start + 16 : start + 22] = "Größ".encode()
     path.write_bytes(data)
-    assert edit(library, change_nothing, dry_run=True) is None
+    assert edit_database(library, change_nothing, dry_run=True) is None
     data[start + 18] = 0xFF
     path.write_bytes(data)
     with pytest.raises(EditError, match="such as Gr�"):
-        edit(library, change_nothing)
+        edit_database(library, change_nothing)
 
 
 @pytest.mark.parametrize("data", [b"mhbd", b"mhbd" + bytes(20), b"xxxx" + b"\x10" * 20])
 def test_text_that_cannot_be_checked(data: bytes) -> None:
     """A file that is built in another way is refused, and can't make gonk hang."""
     with pytest.raises(DatabaseError, match="Could not check"):
-        lost_text(data)
+        find_lost_text(data)
 
 
 def smart_rule(db: Database) -> Itdb_SPLRule:
     """Return the C rule of the smart playlist."""
     rules = playlists_in(db)[-1].splrules.rules
-    return cast(next(addresses(rules)), POINTER(Itdb_SPLRule)).contents
+    return cast(next(list_addresses(rules)), POINTER(Itdb_SPLRule)).contents
 
 
 YEAR, DATE_ADDED, COMPILATION = 0x07, 0x10, 0x1F  # ITDB_SPLFIELD_* in itdb.h
@@ -488,7 +503,7 @@ def write_rule(library: Path, field: int, action: int, value: int, units: int) -
 def test_unused_rule_values(library: Path, field: int, action: int, value: int, units: int) -> None:
     """libgpod fills in values that a rule doesn't use, which doesn't change what it finds."""
     write_rule(library, field, action, value, units)
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     [rule] = snapshot(library).playlists[-1]["rules"]
     assert (rule["field"], rule["action"]) == (field, action)
     if action == IS:
@@ -501,7 +516,7 @@ def test_value_of_a_yes_or_no_rule(library: Path) -> None:
     """libgpod clears this value, but it may have a meaning."""
     write_rule(library, COMPILATION, IS, 1, 0)
     with pytest.raises(EditError, match="other tracks or playlists"):
-        edit(library, change_nothing)
+        edit_database(library, change_nothing)
 
 
 def test_flags_with_other_numbers(library: Path) -> None:
@@ -513,7 +528,7 @@ def test_flags_with_other_numbers(library: Path) -> None:
     assert data[settings + 1] == 1
     data[settings + 1] = data[data.rindex(b"SLst") - 95] = 2  # checkrules
     path.write_bytes(data)
-    edit(library, change_nothing)
+    edit_database(library, change_nothing)
     after = snapshot(library)
     assert next(iter(after.tracks.values()))["checked"] is True
     assert after.playlists[-1]["preferences"]["checkrules"] is True
@@ -524,12 +539,12 @@ def test_database_that_cannot_be_written(library: Path) -> None:
 
     def change(db: Database) -> TrackChanges:
         """Delete the folder that the copy is in."""
-        shutil.rmtree(Path(text(db._open_itdb().contents.filename)).parent)
+        shutil.rmtree(Path(copy_text(db._open_itdb().contents.filename)).parent)
         return NO_CHANGES
 
     before = files_in(library)
     with pytest.raises(DatabaseError, match=r"Could not write.*directory not found"):
-        edit(library, change)
+        edit_database(library, change)
     assert files_in(library) == before
 
 
@@ -543,7 +558,7 @@ def test_errors_in_the_change_leave_the_ipod_alone(library: Path) -> None:
 
     before = files_in(library)
     with pytest.raises(RuntimeError, match="mistake"):
-        edit(library, fail)
+        edit_database(library, fail)
     assert files_in(library) == before
 
 
@@ -557,9 +572,9 @@ def test_database_changed_by_another_program(library: Path) -> None:
 
     before = snapshot(library)
     with pytest.raises(IpodFileError, match="changed in the meantime"):
-        edit(library, change)
+        edit_database(library, change)
     assert snapshot(library).tracks.keys() == before.tracks.keys()
-    assert "Play Counts" in read_state(library)
+    assert "Play Counts" in read_database_files(library)
 
 
 def test_no_backup_means_no_change(library: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -572,7 +587,7 @@ def test_no_backup_means_no_change(library: Path, monkeypatch: pytest.MonkeyPatc
     before = files_in(library)
     monkeypatch.setattr(os, "fsync", fail)
     with pytest.raises(OSError, match="No space"):
-        edit(library, rename_first)
+        edit_database(library, rename_first)
     assert files_in(library) == before
 
 
@@ -587,7 +602,7 @@ def test_tracks_with_the_same_id(library: Path) -> None:
 
     before = files_in(library)
     with pytest.raises(DatabaseError, match="same ID"):
-        edit(library, duplicate)
+        edit_database(library, duplicate)
     assert files_in(library) == before
 
 
@@ -595,7 +610,7 @@ def test_tracks_with_the_same_id(library: Path) -> None:
 def test_supported_models(library: Path, model: str) -> None:
     """The 3rd gen, 4th gen and both Minis can be written."""
     (library / "iPod_Control/Device/SysInfo").write_text(f"ModelNumStr: {model}\n")
-    assert edit(library, change_nothing)
+    assert edit_database(library, change_nothing)
 
 
 @pytest.mark.parametrize("sysinfo", ["ModelNumStr: M9829\n", "ModelNumStr: MA002\n", "", None])
@@ -607,7 +622,7 @@ def test_other_models_are_refused(library: Path, sysinfo: str | None) -> None:
         path.write_text(sysinfo)
     before = files_in(library)
     with pytest.raises(EditError, match="3rd gen, 4th gen and Mini"):
-        edit(library, change_nothing)
+        edit_database(library, change_nothing)
     assert files_in(library) == before
 
 
@@ -615,7 +630,7 @@ def test_ipod_without_a_database(library: Path) -> None:
     """The error says how to get one back."""
     (library / ITUNES / "iTunesDB").unlink()
     with pytest.raises(EditError, match="gonk restore"):
-        edit(library, change_nothing)
+        edit_database(library, change_nothing)
 
 
 @pytest.mark.parametrize("error", [OSError(errno.EIO, "Input/output error"), None])
@@ -634,13 +649,13 @@ def test_ipod_unplugged_during_the_change(
     def unplug(*_: object) -> None:
         """Make every later read fail too."""
         if error:
-            monkeypatch.setattr("gonk.edit.read_state", fail)
+            monkeypatch.setattr("gonk.edit.read_database_files", fail)
         else:
             shutil.rmtree(library / "iPod_Control")
         fail()
 
-    monkeypatch.setattr("gonk.edit.install", unplug)
+    monkeypatch.setattr("gonk.edit.replace_database_files", unplug)
     with pytest.raises(EditError, match="may already have the change") as raised:
-        edit(library, rename_first)
+        edit_database(library, rename_first)
     [saved] = backup.list_backups([])
     assert str(raised.value).endswith(f"backed up as {saved.name}")

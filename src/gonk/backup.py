@@ -66,7 +66,7 @@ def save_backup(ipod_ids: list[str], state: State, *, is_automatic: bool = False
         details = {"created": created, "is_automatic": is_automatic, "checksums": checksums}
         write_checked(unfinished / "backup.json", json.dumps(details, indent=2).encode())
         sync_folder(unfinished)
-        folder = unfinished.rename(_free_name(parent, created))
+        folder = unfinished.rename(_choose_unused_name(parent, created))
         # The folders above may be new too.
         for path in (parent, *parent.parents[:3]):
             sync_folder(path)
@@ -117,7 +117,7 @@ def find_backup(ipod_ids: list[str], name: str | None) -> Backup:
     raise BackupError("There are no backups of this iPod")
 
 
-def load_state(backup: Backup) -> State:
+def load_backup_files(backup: Backup) -> State:
     """Read a backup's files. Raises `BackupError` if they aren't what was saved."""
     if not backup.has_database:
         raise BackupError(f"The backup {backup.name} has no database")
@@ -138,7 +138,7 @@ def _all_backups_folder() -> Path:
     return gonk_folder("XDG_DATA_HOME", ".local/share") / "backups"
 
 
-def _free_name(parent: Path, created: float) -> Path:
+def _choose_unused_name(parent: Path, created: float) -> Path:
     """Name a backup after the time it was made, with a number if that name is taken."""
     name = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(created))
     path, number = parent / name, 2

@@ -59,33 +59,39 @@ class TagMapping:
             if field not in DEFAULT_SCRIPTS:
                 known = ", ".join(DEFAULT_SCRIPTS)
                 raise MappingError(f"Unknown iPod field '{field}'. Choose from: {known}")
+        self._sources = {**DEFAULT_SCRIPTS, **scripts}
         self._scripts: dict[str, Script] = {}
-        for field, source in {**DEFAULT_SCRIPTS, **scripts}.items():
+        for field, source in self._sources.items():
             try:
                 self._scripts[field] = Script(source)
             except TitleFormatError as error:
                 raise MappingError(f"Mistake in the script for {field}: {error}") from error
 
+    @property
+    def scripts(self) -> dict[str, str]:
+        """The script of every field, also those that weren't given."""
+        return dict(self._sources)
+
     def apply(self, tags: Tags) -> MappedTrack:
         """Run the scripts on a file's tags."""
         text = {field: script.format(tags) for field, script in self._scripts.items()}
         return MappedTrack(
-            compilation=_number(text.pop("compilation")) != 0,
+            compilation=_leading_number(text.pop("compilation")) != 0,
             text=text,
-            year=_number(YEAR.format(tags)),
-            track_number=_tag_number(tags, "tracknumber"),
-            track_total=_tag_number(tags, "totaltracks"),
-            disc_number=_tag_number(tags, "discnumber"),
-            disc_total=_tag_number(tags, "totaldiscs"),
+            year=_leading_number(YEAR.format(tags)),
+            track_number=_read_tag_number(tags, "tracknumber"),
+            track_total=_read_tag_number(tags, "totaltracks"),
+            disc_number=_read_tag_number(tags, "discnumber"),
+            disc_total=_read_tag_number(tags, "totaldiscs"),
         )
 
 
-def _tag_number(tags: Tags, name: str) -> int:
+def _read_tag_number(tags: Tags, name: str) -> int:
     """Read a tag as a number that isn't negative, or 0 if it is missing."""
-    return max(_number(tags[name][0]), 0) if name in tags else 0
+    return max(_leading_number(tags[name][0]), 0) if name in tags else 0
 
 
-def _number(text: str) -> int:
+def _leading_number(text: str) -> int:
     """Read the number a text starts with, or 0. Nine digits always fit in an iPod's database."""
     match = re.match(r"\s*-?[0-9]{1,9}", text)
     return int(match[0]) if match else 0

@@ -14,10 +14,10 @@ from helpers import ITUNES, files_in, playlist_file, snapshot
 from gonk.add import add_music
 from gonk.backup import list_backups
 from gonk.cli import main
-from gonk.edit import EditError, edit
-from gonk.gpod import Database, DatabaseError, TrackChanges
+from gonk.edit import EditError
+from gonk.gpod import Database, DatabaseError
 from gonk.gpod.structs import Itdb_Playlist, Itdb_Track
-from gonk.gpod.values import addresses
+from gonk.gpod.values import copy_text, list_addresses
 from gonk.mapping import TagMapping
 from gonk.remove import RemoveError, find_songs, remove_songs
 
@@ -87,17 +87,12 @@ def fail(*_: Any, **__: Any) -> Any:
 def set_path(mountpoint: Path, title: str, ipod_path: str) -> None:
     """Change where the database says that a song's music file is."""
     _, glib = writing_functions()
-
-    def change(db: Database) -> TrackChanges:
-        """Change the path of the song with this title."""
-        [track_id] = [i for i, track in db.tracks_by_id().items() if track.title == title]
-        for address in addresses(db._open_itdb().contents.tracks):
+    with Database.open(mountpoint) as db:
+        for address in list_addresses(db._open_itdb().contents.tracks):
             track = cast(address, POINTER(Itdb_Track)).contents
-            if track.dbid == track_id:
+            if copy_text(track.title) == title:
                 track.ipod_path = glib.g_strdup(ipod_path.encode())
-        return TrackChanges(edited=frozenset({track_id}))
-
-    edit(mountpoint, change)
+        db.write()
 
 
 @pytest.mark.parametrize(
@@ -108,12 +103,15 @@ def set_path(mountpoint: Path, title: str, ipod_path: str) -> None:
         ({"artist": "Björk", "title": "Roads"}, []),
         ({"artist": "BJÖRK", "title": "jóga"}, ["Jóga"]),
         ({"title": "Jo\u0301ga"}, ["Jóga"]),
+        ({"title": " Jóga "}, ["Jóga"]),
         ({"artist": "Bj"}, []),
         ({"title": "Joga"}, []),
     ],
 )
 def test_finding_songs(ipod: Path, wanted: dict[str, str], titles: list[str]) -> None:
-    """The whole text of every field has to match, apart from case and how accents are stored."""
+    """The whole text of every field has to match, apart from case, spaces at the ends,
+    and how accents are stored.
+    """
     assert titles_found(ipod, **wanted) == titles
 
 
@@ -123,11 +121,14 @@ def test_every_song_is_not_a_search(ipod: Path) -> None:
         find_songs(ipod, {})
 
 
-def test_empty_text_is_not_a_search(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("text", ["", " "])
+def test_empty_text_is_not_a_search(
+    ipod: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
     """An unset variable in a script can't remove every song without that tag."""
     set_path(ipod, "Roads", "")
     before = files_in(ipod)
-    assert main(["rm", str(ipod), "--artist", "Björk", "--album", "", "--yes"]) == 1
+    assert main(["rm", str(ipod), "--artist", "Björk", "--album", text, "--yes"]) == 1
     assert "The album to search for is empty" in capsys.readouterr().err
     assert files_in(ipod) == before
 
@@ -150,8 +151,8 @@ def test_song_that_is_twice_in_a_playlist(ipod: Path) -> None:
     gpod, _ = writing_functions()
     with Database.open(ipod) as db:
         itdb = db._open_itdb().contents
-        favourites = cast(list(addresses(itdb.playlists))[1], POINTER(Itdb_Playlist))
-        roads = cast(list(addresses(itdb.tracks))[3], POINTER(Itdb_Track))
+        favourites = cast(list(list_addresses(itdb.playlists))[1], POINTER(Itdb_Playlist))
+        roads = cast(list(list_addresses(itdb.tracks))[3], POINTER(Itdb_Track))
         gpod.itdb_playlist_add_track(favourites, roads, -1)
         db.write()
     assert len(snapshot(ipod).playlists[1]["members"]) == 6
@@ -188,7 +189,7 @@ def test_dry_run_only_reads(ipod: Path, data_home: Path) -> None:
     assert not data_home.exists()
 
 
-@pytest.mark.parametrize("step", ["save_backup", "install"])
+@pytest.mark.parametrize("step", ["save_backup", "replace_database_files"])
 def test_failure_keeps_the_music(ipod: Path, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """If the database can't be replaced, everything stays as it was."""
     before = files_in(ipod)

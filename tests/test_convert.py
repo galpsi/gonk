@@ -11,7 +11,14 @@ from mutagen.flac import Picture
 from mutagen.mp4 import MP4
 
 from gonk.audio import AudioFormat, read_audio
-from gonk.convert import Conversion, ConvertError, Original, convert_all, estimate, read_original
+from gonk.convert import (
+    Conversion,
+    ConvertError,
+    Original,
+    convert_files,
+    estimate_converted_details,
+    read_original,
+)
 
 AAC = Conversion()
 ALAC = Conversion(AudioFormat.ALAC)
@@ -22,7 +29,7 @@ def convert_one(source: Path, folder: Path, conversion: Conversion = AAC) -> Pat
     folder.mkdir()
     original = read_original(source)
     assert original
-    return convert_all({str(source): original}, folder, conversion)[str(source)]
+    return convert_files({str(source): original}, folder, conversion)[str(source)]
 
 
 def samples(path: Path) -> bytes:
@@ -142,7 +149,7 @@ def test_several_files(tmp_path: Path) -> None:
     out = tmp_path / "out"
     out.mkdir()
     progress: list[tuple[int, int]] = []
-    new = convert_all(originals, out, AAC, lambda done, total: progress.append((done, total)))
+    new = convert_files(originals, out, AAC, lambda done, total: progress.append((done, total)))
     assert progress == [(1, 3), (2, 3), (3, 3)]
     lengths = [round(read_audio(path).length_ms / 1000) for path in new.values()]
     assert (list(new), lengths) == (list(originals), [1, 2, 3])
@@ -201,7 +208,7 @@ def test_wrong_length(tmp_path: Path) -> None:
     source = make_noise(tmp_path / "a.flac")
     original = Original(length_ms=5000, sample_rate=44100, channels=1, is_flac=True)
     with pytest.raises(ConvertError, match=r"should be 5\.0 seconds long, but .* has 1\.0"):
-        convert_all({str(source): original}, tmp_path, AAC)
+        convert_files({str(source): original}, tmp_path, AAC)
 
 
 def test_failure_stops_the_rest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -213,7 +220,7 @@ def test_failure_stops_the_rest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     out = tmp_path / "out"
     out.mkdir()
     with pytest.raises(ConvertError, match=r"missing\.flac: .*No such file"):
-        convert_all(dict.fromkeys(sources, original), out, AAC)
+        convert_files(dict.fromkeys(sources, original), out, AAC)
     # One more may have started before the failure was noticed.
     assert len(list(out.iterdir())) <= 1
 
@@ -222,7 +229,7 @@ def test_no_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The message says what is missing."""
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(ConvertError, match="gonk needs ffmpeg"):
-        convert_all({"a.flac": Original(1000, 44100, 2, is_flac=True)}, tmp_path, AAC)
+        convert_files({"a.flac": Original(1000, 44100, 2, is_flac=True)}, tmp_path, AAC)
 
 
 def test_files_that_need_no_conversion(tmp_path: Path) -> None:
@@ -261,7 +268,7 @@ def test_estimate(
     source = make_noise(tmp_path / name, *options, seconds=5, rate=rate)
     original = read_original(source)
     assert original
-    guess = estimate(source, original, conversion)
+    guess = estimate_converted_details(source, original, conversion)
     real = read_audio(convert_one(source, tmp_path / "out", conversion))
     assert (guess.format, guess.sample_rate) == (real.format, real.sample_rate)
     assert guess.modified == int(source.stat().st_mtime)

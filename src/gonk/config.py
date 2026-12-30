@@ -44,7 +44,8 @@ def read_config() -> Config:
                     f"Unknown setting '{name}'. Settings go under [mapping] or [conversion]"
                 )
         return Config(
-            _scripts(_section(file, "mapping")), _conversion(_section(file, "conversion"))
+            _read_scripts(_read_section(file, "mapping")),
+            _read_conversion(_read_section(file, "conversion")),
         )
     except FileNotFoundError:
         return Config()
@@ -52,7 +53,7 @@ def read_config() -> Config:
         raise ConfigError(f"{path}: {error}") from error
 
 
-def _section(file: Section, name: str) -> Section:
+def _read_section(file: Section, name: str) -> Section:
     """Return a section of the file, which is empty if it isn't there."""
     section = file.get(name, {})
     if not isinstance(section, dict):
@@ -60,7 +61,7 @@ def _section(file: Section, name: str) -> Section:
     return section
 
 
-def _scripts(section: Section) -> dict[str, str]:
+def _read_scripts(section: Section) -> dict[str, str]:
     """Return the scripts under [mapping]."""
     scripts = {}
     for name, script in section.items():
@@ -72,7 +73,7 @@ def _scripts(section: Section) -> dict[str, str]:
     return scripts
 
 
-def _conversion(section: Section) -> Conversion:
+def _read_conversion(section: Section) -> Conversion:
     """Return the settings under [conversion]."""
     for name in section:
         if name not in ("format", "bitrate"):

@@ -3,6 +3,7 @@
 Tags and file names can hold anything, so they all go through `printable`.
 """
 
+import dataclasses
 import math
 import time
 import unicodedata
@@ -12,8 +13,13 @@ from gonk.add import Added
 from gonk.backup import Backup
 from gonk.gpod import Track
 from gonk.mapping import MappedTrack
+from gonk.matching import Matches
 from gonk.ops import Library
 from gonk.remove import Found, Removed
+from gonk.update import Updated, UpdatedSong
+
+# How many songs or files to name when they are only mentioned in passing.
+LONGEST_LIST = 10
 
 
 def format_library(library: Library) -> str:
@@ -65,14 +71,19 @@ def format_added(result: Added) -> str:
         name = track.file_type.removesuffix(" audio file")
         note = f" (converted to {name})" if track in result.converted else ""
         lines.append(_track_line(track) + note)
-    if result.left_out:
-        lines.append(_left_out_note(result.left_out))
+    if result.playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
+    if result.not_recorded:
+        lines.append(
+            f"gonk couldn't remember the source files: {printable(result.not_recorded)}. "
+            "gonk update will have to find these songs by their tags."
+        )
     if not result.backup:
         lines.append("Nothing was changed.")
     return "\n".join(lines)
 
 
-def format_found(found: Found, left_out: list[str]) -> str:
+def format_found(found: Found, playlist_files_not_kept: list[str]) -> str:
     """Format the songs that `gonk rm` would remove."""
     lines = []
     if found.podcast_count:
@@ -82,8 +93,8 @@ def format_found(found: Found, left_out: list[str]) -> str:
     songs = found.songs.values()
     lines.append(f"Songs to remove: {_track_count(len(songs))}, about {_megabytes(songs)} MB")
     lines += [_track_line(song) for song in songs]
-    if left_out:
-        lines.append(_left_out_note(left_out))
+    if playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(playlist_files_not_kept))
     return "\n".join(lines)
 
 
@@ -101,7 +112,90 @@ def format_removed(result: Removed, count: int) -> str:
     return "\n".join(lines)
 
 
-def _left_out_note(names: list[str]) -> str:
+def format_updated(result: Updated, *, verbose: bool = False) -> str:
+    """Format the songs whose tags changed, or would, as the text `gonk update` prints.
+
+    The songs that weren't updated come last, where a long list of changes can't hide them.
+    """
+    if result.songs:
+        action = "Updated" if result.backup else "Would update"
+        lines = [f"{action} {_track_count(len(result.songs))}:"]
+        for song in result.songs:
+            lines += _format_updated_song(song)
+    else:
+        lines = ["No tags to change. The iPod was not changed."]
+    lines += _format_songs_not_updated(result.matches, verbose)
+    if result.not_recorded:
+        lines.append(f"gonk can't use its record of source files: {printable(result.not_recorded)}")
+    if result.playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
+    if result.songs and not result.backup:
+        lines.append("Nothing was changed.")
+    return "\n".join(lines)
+
+
+def _format_songs_not_updated(matches: Matches, verbose: bool) -> list[str]:
+    """Explain which songs weren't updated, and why.
+
+    Songs without a file are only counted if others have one, because updating a single album
+    leaves out the rest of the iPod.
+    """
+    lines = []
+    if matches.unreadable:
+        lines.append("Files that can't be read:")
+        lines += _shorten_list([f"  {printable(error)}" for error in matches.unreadable], verbose)
+    if matches.unclear:
+        count = _track_count(len(matches.unclear))
+        lines.append(f"Not updated, because more than one song or music file matches: {count}")
+        lines += _shorten_list([_track_line(song) for song in matches.unclear], verbose)
+    if matches.unmatched:
+        count = _track_count(len(matches.unmatched))
+        summary = f"Not updated, because gonk didn't find the music file: {count}"
+        if matches.files and not verbose:
+            return [*lines, f"{summary} (--verbose lists them)"]
+        lines.append(summary)
+        lines += _shorten_list([_track_line(song) for song in matches.unmatched], verbose)
+        lines.append(
+            "Give the folder that has their files. If they were added with another mapping that "
+            "gonk doesn't know, also give its scripts, such as --old-map 'album=%date% %album%'."
+        )
+    return lines
+
+
+def _shorten_list(lines: list[str], verbose: bool) -> list[str]:
+    """Return the first lines of a list and how many more there are, or all if `verbose`."""
+    if verbose or len(lines) <= LONGEST_LIST:
+        return lines
+    return [*lines[:LONGEST_LIST], f"  and {len(lines) - LONGEST_LIST} more (--verbose lists them)"]
+
+
+def _format_updated_song(song: UpdatedSong) -> list[str]:
+    """Format the tags of a song that changed, with the old and the new value."""
+    lines = [_track_line(song.before)]
+    for field in dataclasses.fields(Track):
+        old_value, new_value = getattr(song.before, field.name), getattr(song.after, field.name)
+        if old_value != new_value:
+            name = field.name.replace("_", " ").capitalize()
+            lines.append(f"    {name}: {_format_change(old_value, new_value)}")
+    return lines
+
+
+def _format_change(old_value: str | int, new_value: str | int) -> str:
+    """Format the old and new value of a tag, in quotes if a space at an end would go unseen."""
+    texts = [_format_tag(old_value), _format_tag(new_value)]
+    if any(text != text.strip() for text in texts):
+        texts = [f'"{text}"' for text in texts]
+    return " → ".join(texts)
+
+
+def _format_tag(value: str | int) -> str:
+    """Format the value of a tag. The number 0 means that there is none."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return printable(str(value or "")) or "(empty)"
+
+
+def _format_playlist_files_not_kept(names: list[str]) -> str:
     """Explain which on-the-go playlists a change doesn't keep."""
     return (
         f"On-the-go playlists that aren't kept on the iPod: {', '.join(names)}. "

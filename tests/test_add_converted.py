@@ -19,6 +19,7 @@ from gonk.cli import main
 from gonk.convert import Conversion, ConvertError
 from gonk.gpod import Database, Track
 from gonk.mapping import TagMapping
+from gonk.source_record import Source, read_record
 
 MUSIC = "iPod_Control/Music"
 MAPPING = TagMapping({"album": "[$year(%date%): ]%album%"})
@@ -66,9 +67,21 @@ def test_flac(fake_ipod: Path, flac: Path, cache_folder: Path) -> None:
     assert list(cache_folder.iterdir()) == []
 
 
+def test_original_is_recorded(fake_ipod: Path, flac: Path) -> None:
+    """gonk remembers the length of the original file, not that of the converted one."""
+    (fake_ipod / "iPod_Control/Device/SysInfo").write_text(
+        "ModelNumStr: M9800\nFirewireGuid: 0x1\n"
+    )
+    audio = FLAC(flac)
+    result = add_music(fake_ipod, [str(flac)], MAPPING)
+    original_ms = round(audio.info.length * 1000)
+    assert result.tracks[0].length_ms != original_ms
+    assert list(read_record(["0x1"]).sources.values()) == [Source(str(flac), original_ms)]
+
+
 def test_temporary_folder(cache_folder: Path) -> None:
     """Converted files don't go to /tmp, which can be too small."""
-    with add._temporary_folder() as folder:
+    with add._create_temporary_folder() as folder:
         assert Path(folder).parent == cache_folder
     assert not Path(folder).exists()
 
@@ -85,7 +98,7 @@ def test_only_some_are_converted(fake_ipod: Path, flac: Path, tmp_path: Path) ->
 def test_second_time(fake_ipod: Path, flac: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A song that the iPod has is skipped before it is converted."""
     add_music(fake_ipod, [str(flac)], MAPPING)
-    monkeypatch.setattr(add, "convert_all", None)
+    monkeypatch.setattr(add, "convert_files", None)
     assert add_music(fake_ipod, [str(flac)], MAPPING).skipped == [str(flac)]
 
 
@@ -93,7 +106,7 @@ def test_dry_run(
     fake_ipod: Path, flac: Path, cache_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A dry run changes nothing, and doesn't take the time to convert."""
-    monkeypatch.setattr(add, "convert_all", None)
+    monkeypatch.setattr(add, "convert_files", None)
     before = files_in(fake_ipod)
     result = add_music(fake_ipod, [str(flac)], MAPPING, dry_run=True)
     assert [track.title for track in result.converted] == ["Jóga"]
@@ -124,9 +137,9 @@ def test_ipod_that_changes_meanwhile(
         monkeypatch.setenv("XDG_CACHE_HOME", str(cache_folder.parent))
         monkeypatch.setenv("XDG_DATA_HOME", str(cache_folder.parent / "data"))
         add_music(fake_ipod, [str(flac)], MAPPING)
-        return convert.convert_all(*args)
+        return convert.convert_files(*args)
 
-    monkeypatch.setattr(add, "convert_all", add_while_converting)
+    monkeypatch.setattr(add, "convert_files", add_while_converting)
     with pytest.raises(AddError, match="changed while gonk was converting"):
         add_music(fake_ipod, [str(flac)], MAPPING)
     # The other one's song is still there, and nothing else is.
@@ -145,7 +158,7 @@ def test_full_computer(
         return disk(1000, 1_000_000 if Path(path) == fake_ipod else 5)
 
     monkeypatch.setattr(os, "statvfs", statvfs)
-    monkeypatch.setattr(add, "convert_all", None)
+    monkeypatch.setattr(add, "convert_files", None)
     before = files_in(fake_ipod)
     with pytest.raises(AddError, match=f"{cache_folder} has 0 MB free"):
         add_music(fake_ipod, [str(flac)], MAPPING)

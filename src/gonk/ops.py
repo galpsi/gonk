@@ -12,11 +12,12 @@ from gonk.device import read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
-from gonk.ipod_files import install, read_state
+from gonk.ipod_files import read_database_files, replace_database_files
 from gonk.mapping import MappedTrack, TagMapping
 from gonk.remove import Found, Removed, find_songs, remove_songs
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
+from gonk.update import Updated, update_songs
 
 
 class OperationError(GonkError):
@@ -57,7 +58,7 @@ def back_up(mountpoint: StrPath) -> Backup:
     """Save an iPod's database on the computer. This only reads from the iPod."""
     _check_mountpoint(mountpoint)
     try:
-        return backup.save_backup(read_ipod_ids(mountpoint), read_state(mountpoint))
+        return backup.save_backup(read_ipod_ids(mountpoint), read_database_files(mountpoint))
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
@@ -97,12 +98,12 @@ def restore(mountpoint: StrPath, name: str | None = None, *, dry_run: bool = Fal
     try:
         ipod_ids = read_ipod_ids(mountpoint)
         chosen = backup.find_backup(ipod_ids, name)
-        new, current = backup.load_state(chosen), read_state(mountpoint)
+        new, current = backup.load_backup_files(chosen), read_database_files(mountpoint)
         if new == current or dry_run:
             return Restored(chosen, new != current, None)
         if current:
             previous = backup.save_backup(ipod_ids, current, is_automatic=True)
-        install(mountpoint, new, current)
+        replace_database_files(mountpoint, new, current)
     except (GonkError, OSError) as error:
         message = str(error)
         if previous:
@@ -153,6 +154,30 @@ def remove(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool = Fals
     _check_mountpoint(mountpoint)
     try:
         return remove_songs(mountpoint, songs, dry_run=dry_run)
+    except (GonkError, OSError) as error:
+        raise OperationError(str(error)) from error
+
+
+def update(
+    mountpoint: StrPath,
+    paths: list[str],
+    mapping: TagMapping,
+    old_mappings: list[TagMapping],
+    *,
+    dry_run: bool = False,
+    progress: Progress | None = None,
+) -> Updated:
+    """Update the tags of the songs on an iPod, from their music files.
+
+    `paths` are files and folders to search for songs whose music file gonk doesn't know, and
+    `progress` is called after reading each file. The database is backed up first. Raises
+    `OperationError` if anything fails.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return update_songs(
+            mountpoint, paths, mapping, old_mappings, dry_run=dry_run, progress=progress
+        )
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 

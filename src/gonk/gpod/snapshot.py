@@ -4,7 +4,7 @@ from ctypes import POINTER, Structure, byref, c_void_p, cast
 from dataclasses import dataclass
 from typing import Any
 
-from gonk.gpod._lib import load
+from gonk.gpod._lib import load_libraries
 from gonk.gpod.errors import DatabaseError
 from gonk.gpod.structs import (
     Itdb_Chapter,
@@ -14,7 +14,7 @@ from gonk.gpod.structs import (
     Itdb_SPLRule,
     Itdb_Track,
 )
-from gonk.gpod.values import addresses, text
+from gonk.gpod.values import copy_text, list_addresses
 
 # Fields that aren't in the file, or that libgpod gives a new value on every write. All others
 # are compared, so that a field nobody thought of can't get lost unnoticed.
@@ -30,6 +30,29 @@ NOT_KEPT = {
     "userdata",
     "userdata_duplicate",
     "userdata_destroy",
+}
+
+# The tags of a `Track`, and their names in C. Editing a track may only change these.
+TAG_FIELDS = {
+    "title": "title",
+    "artist": "artist",
+    "album": "album",
+    "album_artist": "albumartist",
+    "genre": "genre",
+    "composer": "composer",
+    "comment": "comment",
+    "grouping": "grouping",
+    "sort_title": "sort_title",
+    "sort_artist": "sort_artist",
+    "sort_album": "sort_album",
+    "sort_album_artist": "sort_albumartist",
+    "sort_composer": "sort_composer",
+    "compilation": "compilation",
+    "year": "year",
+    "track_number": "track_nr",
+    "track_total": "tracks",
+    "disc_number": "cd_nr",
+    "disc_total": "cds",
 }
 
 YES_OR_NO_RULE = 8  # ITDB_SPLAT_NONE in itdb.h
@@ -62,7 +85,12 @@ class Snapshot:
                 if track_id not in track_ids
             },
             [
-                {**playlist, "members": [m for m in playlist["members"] if m not in track_ids]}
+                {
+                    **playlist,
+                    "members": [
+                        track_id for track_id in playlist["members"] if track_id not in track_ids
+                    ],
+                }
                 for playlist in self.playlists
             ],
         )
@@ -71,16 +99,27 @@ class Snapshot:
 def has_other_changes(before: Snapshot, after: Snapshot, changes: TrackChanges) -> bool:
     """Return whether anything differs apart from what `changes` says.
 
-    Playlists may only gain or lose tracks that were added to the database or removed from it.
+    Edited tracks may only get other tags, so they keep their play counts and ratings. Playlists
+    may only gain or lose tracks that were added to the database or removed from it.
     """
-    added_or_removed = changes.added | changes.removed
-    all_changed = added_or_removed | changes.edited
-    return (
+    if (
         after.tracks.keys() - before.tracks.keys() != changes.added
         or before.tracks.keys() - after.tracks.keys() != changes.removed
-        or before.without(all_changed).tracks != after.without(all_changed).tracks
-        or before.without(added_or_removed).playlists != after.without(added_or_removed).playlists
+    ):
+        return True
+    added_or_removed = changes.added | changes.removed
+    before, after = before.without(added_or_removed), after.without(added_or_removed)
+    return before.playlists != after.playlists or any(
+        _without_tags(track) != _without_tags(after.tracks[track_id])
+        if track_id in changes.edited
+        else track != after.tracks[track_id]
+        for track_id, track in before.tracks.items()
     )
+
+
+def _without_tags(track: Record) -> Record:
+    """Return the details of a track that aren't tags."""
+    return {name: value for name, value in track.items() if name not in TAG_FIELDS.values()}
 
 
 def take_snapshot(itdb: Itdb_iTunesDB) -> Snapshot:
@@ -90,8 +129,8 @@ def take_snapshot(itdb: Itdb_iTunesDB) -> Snapshot:
     isn't in the database.
     """
     by_address = {
-        address: _track(cast(address, POINTER(Itdb_Track)).contents)
-        for address in addresses(itdb.tracks)
+        address: _copy_track(cast(address, POINTER(Itdb_Track)).contents)
+        for address in list_addresses(itdb.tracks)
     }
     tracks = {track["dbid"]: track for track in by_address.values()}
     if len(tracks) != len(by_address):
@@ -99,67 +138,67 @@ def take_snapshot(itdb: Itdb_iTunesDB) -> Snapshot:
     return Snapshot(
         tracks=tracks,
         playlists=[
-            _playlist(cast(address, POINTER(Itdb_Playlist)).contents, by_address)
-            for address in addresses(itdb.playlists)
+            _copy_playlist(cast(address, POINTER(Itdb_Playlist)).contents, by_address)
+            for address in list_addresses(itdb.playlists)
         ],
     )
 
 
-def _fields(struct: Structure, skip: set[str]) -> Record:
+def _copy_fields(struct: Structure, skip: set[str]) -> Record:
     """Copy the numbers and strings of a C structure."""
     values: Record = {}
     for name, kind, *_ in struct._fields_:
         if name in skip or name in NOT_KEPT or name.startswith("reserved"):
             continue
         value = getattr(struct, name)
-        values[name] = text(value) if kind is c_void_p else value
+        values[name] = copy_text(value) if kind is c_void_p else value
     return values
 
 
-def _track(track: Itdb_Track) -> Record:
+def _copy_track(track: Itdb_Track) -> Record:
     """Copy a track and its chapters."""
-    fields = _fields(track, {"chapterdata", "artwork"})
+    fields = _copy_fields(track, {"chapterdata", "artwork"})
     fields["checked"] = bool(track.checked)  # libgpod writes any other number as 1
     fields["chapterdata"] = {}
     fields["chapters"] = []
     if track.chapterdata:
         data = cast(track.chapterdata, POINTER(Itdb_Chapterdata)).contents
-        fields["chapterdata"] = _fields(data, {"chapters"})
-        for address in addresses(data.chapters):
+        fields["chapterdata"] = _copy_fields(data, {"chapters"})
+        for address in list_addresses(data.chapters):
             chapter = cast(address, POINTER(Itdb_Chapter)).contents
-            fields["chapters"].append(_fields(chapter, set()))
+            fields["chapters"].append(_copy_fields(chapter, set()))
     return fields
 
 
-def _playlist(playlist: Itdb_Playlist, tracks: dict[int, Record]) -> Record:
+def _copy_playlist(playlist: Itdb_Playlist, tracks: dict[int, Record]) -> Record:
     """Copy a playlist, its tracks and its smart playlist rules."""
-    fields = _fields(playlist, {"members", "splpref", "splrules"})
+    fields = _copy_fields(playlist, {"members", "splpref", "splrules"})
     fields["id"] = playlist.id
-    members = list(addresses(playlist.members))
+    members = list(list_addresses(playlist.members))
     if not tracks.keys() >= set(members):
         raise DatabaseError("A playlist has a track that isn't in the iPod database")
     fields["members"] = [tracks[address]["dbid"] for address in members]
     if playlist.podcastflag:
         # libgpod groups podcasts by show, so their order isn't kept.
         fields["members"].sort()
-    fields["preferences"] = _fields(playlist.splpref, set())
+    fields["preferences"] = _copy_fields(playlist.splpref, set())
     fields["preferences"]["checkrules"] = bool(playlist.splpref.checkrules)
-    fields["splrules"] = _fields(playlist.splrules, {"rules"})
+    fields["splrules"] = _copy_fields(playlist.splrules, {"rules"})
     fields["rules"] = [
-        _rule(cast(address, POINTER(Itdb_SPLRule)).contents)
-        for address in addresses(playlist.splrules.rules)
+        _copy_rule(cast(address, POINTER(Itdb_SPLRule)).contents)
+        for address in list_addresses(playlist.splrules.rules)
     ]
     return fields
 
 
-def _rule(rule: Itdb_SPLRule) -> Record:
+def _copy_rule(rule: Itdb_SPLRule) -> Record:
     """Copy a smart playlist rule, with the values it doesn't use as libgpod writes them.
 
     For yes-or-no rules, libgpod also clears the main value. That may matter, so it still counts
     as a difference.
     """
     copy = Itdb_SPLRule.from_buffer_copy(rule)
-    gpod = load().gpod
+    gpod = load_libraries().gpod
     if gpod.itdb_splr_get_action_type(byref(copy)) != YES_OR_NO_RULE:
         gpod.itdb_splr_validate(byref(copy))
-    return _fields(copy, set())
+    return _copy_fields(copy, set())

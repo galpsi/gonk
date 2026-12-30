@@ -34,8 +34,8 @@ def test_failure_before_the_swap_changes_nothing(
     """The old files are all still there, without any temporary ones."""
     monkeypatch.setattr(owner, name, fail_on_call(number, getattr(owner, name)))
     with pytest.raises(OSError, match="Input/output"):
-        ipod_files.install(ipod, NEW, OLD)
-    assert ipod_files.read_state(ipod) == OLD
+        ipod_files.replace_database_files(ipod, NEW, OLD)
+    assert ipod_files.read_database_files(ipod) == OLD
     assert names(ipod) == set(OLD)
 
 
@@ -48,8 +48,8 @@ def test_failure_after_the_swap(
     """The new database is complete, and the old play counts are never left next to it."""
     monkeypatch.setattr(owner, name, fail_on_call(number, getattr(owner, name)))
     with pytest.raises(OSError, match="Input/output"):
-        ipod_files.install(ipod, NEW, OLD)
-    state = ipod_files.read_state(ipod)
+        ipod_files.replace_database_files(ipod, NEW, OLD)
+    state = ipod_files.read_database_files(ipod)
     assert state["iTunesDB"] == b"mhbd new"
     assert state.items() <= NEW.items()
 
@@ -69,7 +69,7 @@ def test_failure_while_putting_files_back(ipod: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(Path, "rename", fail)
     monkeypatch.setattr(Path, "replace", fail_on_call(1, Path.replace))
     with pytest.raises(OSError, match="Input/output"):
-        ipod_files.install(ipod, NEW, OLD)
+        ipod_files.replace_database_files(ipod, NEW, OLD)
     [name] = stuck
     assert names(ipod) == OLD.keys() - {name} | {f"{name}.gonk-old"}
     assert (ipod / ITUNES / f"{name}.gonk-old").read_bytes() == OLD[name]
@@ -93,7 +93,7 @@ def test_order_of_changes(ipod: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     record(Path, "rename", "aside")
     record(Path, "replace", "replace")
     record(ipod_files, "sync_folder", "sync")
-    ipod_files.install(ipod, NEW, OLD)
+    ipod_files.replace_database_files(ipod, NEW, OLD)
     assert steps == ["aside", "aside", "sync", "replace", "sync", "replace", "replace", "sync"]
 
 
@@ -102,8 +102,8 @@ def test_database_changed_by_another_program(ipod: Path) -> None:
     changed = {**OLD, "iTunesDB": b"changed"}
     put(ipod, changed)
     with pytest.raises(IpodFileError, match="changed in the meantime"):
-        ipod_files.install(ipod, NEW, OLD)
-    assert ipod_files.read_state(ipod) == changed
+        ipod_files.replace_database_files(ipod, NEW, OLD)
+    assert ipod_files.read_database_files(ipod) == changed
     assert names(ipod) == set(changed)
 
 
@@ -114,8 +114,8 @@ def test_file_that_was_not_written_correctly(ipod: Path, monkeypatch: pytest.Mon
         Path, "read_bytes", lambda path: b"" if path.name.endswith(".gonk-new") else read(path)
     )
     with pytest.raises(IpodFileError, match="was not written correctly"):
-        ipod_files.install(ipod, NEW, OLD)
-    assert ipod_files.read_state(ipod) == OLD
+        ipod_files.replace_database_files(ipod, NEW, OLD)
+    assert ipod_files.read_database_files(ipod) == OLD
     assert names(ipod) == set(OLD)
 
 
@@ -123,6 +123,6 @@ def test_leftovers_of_an_interrupted_restore(ipod: Path) -> None:
     """Temporary files from a computer that lost power are removed, and nothing else is."""
     for name in ("iTunesDB.gonk-new", "Play Counts.gonk-old", "other.gonk-new"):
         (ipod / ITUNES / name).write_bytes(b"leftover")
-    ipod_files.install(ipod, NEW, OLD)
-    assert ipod_files.read_state(ipod) == NEW
+    ipod_files.replace_database_files(ipod, NEW, OLD)
+    assert ipod_files.read_database_files(ipod) == NEW
     assert names(ipod) == {*NEW, "other.gonk-new"}

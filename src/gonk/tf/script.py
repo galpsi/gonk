@@ -1,8 +1,8 @@
 """Run a parsed script on a track's tags."""
 
-from gonk.tf.fields import Fields, Value, look_up
+from gonk.tf.fields import Fields, Value, look_up_field
 from gonk.tf.functions import FUNCTIONS
-from gonk.tf.parser import Call, Field, Nodes, Section, Text, parse
+from gonk.tf.parser import Call, Field, Nodes, Section, Text, parse_script
 
 
 class Script:
@@ -10,7 +10,7 @@ class Script:
 
     def __init__(self, source: str) -> None:
         """Parse a script. Raises `TitleFormatError` if it has a mistake."""
-        self._nodes = parse(source)
+        self._nodes = parse_script(source)
 
     def format(self, fields: Fields) -> str:
         """Return the script's text for a track.
@@ -36,7 +36,7 @@ def _evaluate_node(node: Text | Field | Section | Call, fields: Fields) -> Value
         case Text(text):
             return Value(text, False)
         case Field(name):
-            return look_up(name, fields)
+            return look_up_field(name, fields)
         case Section(body):
             value = _evaluate(body, fields)
             return value if value.truth else Value("", False)

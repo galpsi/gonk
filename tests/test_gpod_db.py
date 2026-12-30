@@ -1,12 +1,22 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from conftest import add_tracks
-from helpers import ITUNES
+from helpers import ITUNES, snapshot
 
-from gonk.gpod import Database, DatabaseError, LibgpodNotFoundError, Playlist
+from gonk.gpod import (
+    Database,
+    DatabaseError,
+    LibgpodNotFoundError,
+    Playlist,
+    TrackChanges,
+    has_other_changes,
+)
 
 ITUNESDB = f"{ITUNES}/iTunesDB"
+
+DETAILS = ("ipod_path", "length_ms", "bitrate_kbps", "size_bytes", "is_podcast")
 
 FULL_TRACK = {
     "title": "Jóga",
@@ -20,6 +30,7 @@ FULL_TRACK = {
     "sort_title": "Joga",
     "sort_artist": "Bjork",
     "sort_album": "Homogenic, sorted",
+    "sort_albumartist": "Bjork Gudmundsdottir",
     "sort_composer": "Sjon",
     "compilation": 1,
     "year": 1997,
@@ -59,6 +70,7 @@ def test_reads_every_track_field(fake_ipod: Path) -> None:
     assert track.sort_title == "Joga"
     assert track.sort_artist == "Bjork"
     assert track.sort_album == "Homogenic, sorted"
+    assert track.sort_album_artist == "Bjork Gudmundsdottir"
     assert track.sort_composer == "Sjon"
     assert track.compilation is True
     assert track.year == 1997
@@ -142,3 +154,33 @@ def test_missing_library_names_the_package(tmp_path: Path) -> None:
     """The error says which package to install."""
     with pytest.raises(LibgpodNotFoundError, match="libgpod4t64"):
         Database.open(tmp_path)
+
+
+def test_change_tags(fake_ipod: Path) -> None:
+    """Every tag can be set or cleared, also on a track without any, and all other details stay."""
+    add_tracks(fake_ipod, [{**FULL_TRACK, "rating": 80, "playcount": 5}, {}], "Favourites")
+    before = snapshot(fake_ipod)
+    with Database.open(fake_ipod) as db:
+        [(full_id, full), (empty_id, empty)] = db.tracks_by_id().items()
+        # Only the tags should be used.
+        swapped = {full_id: replace(empty, length_ms=1), empty_id: replace(full, length_ms=1)}
+        db.change_tags(swapped)
+        db.write()
+    with Database.open(fake_ipod) as db:
+        tracks = db.tracks_by_id()
+    details = {name: getattr(full, name) for name in DETAILS}
+    assert tracks[full_id] == replace(empty, **details)
+    details = {name: getattr(empty, name) for name in DETAILS}
+    assert tracks[empty_id] == replace(full, **details)
+    after = snapshot(fake_ipod)
+    assert (after.tracks[full_id]["rating"], after.tracks[full_id]["playcount"]) == (80, 5)
+    assert not has_other_changes(before, after, TrackChanges(edited=frozenset(swapped)))
+
+
+def test_change_tags_of_a_missing_track(fake_ipod: Path) -> None:
+    """A track that isn't there is an error, not something to skip."""
+    add_tracks(fake_ipod, [FULL_TRACK], "Favourites")
+    with Database.open(fake_ipod) as db:
+        [track] = db.tracks()
+        with pytest.raises(DatabaseError, match="isn't in the iPod database"):
+            db.change_tags({1: track})
