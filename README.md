@@ -33,7 +33,7 @@ gonk allows that same functionality but with a keyboard-driven TUI. It uses [lib
 Later: artwork, Sound Check from ReplayGain.
 
 ## Requirements
-- Linux, Python 3.12+, [uv](https://docs.astral.sh/uv/)
+- Linux, Python 3.12.7+, [uv](https://docs.astral.sh/uv/)
 - libgpod 0.8.3 (`sudo apt install libgpod4t64`)
 - ffmpeg, only to convert FLAC and Ogg files (`sudo apt install ffmpeg`)
 
@@ -79,6 +79,15 @@ bitrate = 256    # for AAC. 160 saves space
 ```
 
 gonk switches off the features of ffmpeg's encoder that crackle on old iPods ([ADR 0005](docs/adr/0005-convert-with-ffmpeg.md)).
+
+Update the tags of songs that are already on the iPod, for example after you change the mapping. Play counts, ratings, playlists and the music itself stay the same:
+
+```sh
+uv run gonk update /media/ipod ~/Music --dry-run
+uv run gonk update /media/ipod ~/Music
+```
+
+gonk looks for the file of each song in the folders you give, and remembers it. After that, `gonk update /media/ipod` is enough. Songs without exactly one matching file stay the same, and `--verbose` lists them all. Podcasts stay the same too. If another program added your songs with a mapping of its own, give its scripts once, with `--old-map 'album=%date% %album%'`. The record of files and mappings is kept in `~/.local/share/gonk/ipods` ([ADR 0006](docs/adr/0006-remember-source-files-and-mappings.md)).
 
 Remove songs by artist, album or title. gonk lists the songs that match every option, and asks before it removes them:
 

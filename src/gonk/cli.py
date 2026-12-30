@@ -18,6 +18,7 @@ from gonk.formatting import (
     format_library,
     format_preview,
     format_removed,
+    format_updated,
     printable,
 )
 from gonk.ops import (
@@ -31,7 +32,9 @@ from gonk.ops import (
     read_library,
     remove,
     restore,
+    update,
 )
+from gonk.types import Progress
 
 SEARCH_FIELDS = ("artist", "album", "title")
 
@@ -96,6 +99,39 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="check everything, but don't change the iPod"
     )
     add_parser.set_defaults(run=_run_add)
+
+    update_parser = commands.add_parser(
+        "update",
+        help="update the tags of songs on an iPod",
+        description="Update the tags of songs on an iPod from their music files, for example after "
+        "changing the mapping. Play counts, ratings, playlists and the music itself stay the same. "
+        "Podcasts are left alone.",
+    )
+    _add_mountpoint_argument(update_parser)
+    update_parser.add_argument(
+        "paths",
+        nargs="*",
+        metavar="FILE_OR_FOLDER",
+        help="where to look for songs whose music file gonk doesn't know yet",
+    )
+    _add_mapping_option(update_parser)
+    update_parser.add_argument(
+        "--old-map",
+        action="append",
+        default=[],
+        type=_split_field_and_script,
+        metavar="FIELD=SCRIPT",
+        help="a script that songs on the iPod were added with before, if gonk doesn't know it, "
+        "such as 'album=%%date%% %%album%%'. Other fields use the current mapping "
+        "(can be repeated)",
+    )
+    update_parser.add_argument(
+        "--dry-run", action="store_true", help="list the changes, but don't change the iPod"
+    )
+    update_parser.add_argument(
+        "--verbose", action="store_true", help="list every song that wasn't updated"
+    )
+    update_parser.set_defaults(run=_run_update)
 
     rm_parser = commands.add_parser(
         "rm",
@@ -212,13 +248,30 @@ def _run_add(args: argparse.Namespace) -> int:
         args.files,
         create_mapping(dict(args.map)),
         dry_run=args.dry_run,
-        # In a file or a pipe, the counter would only be clutter.
-        progress=_show_progress if sys.stderr.isatty() else None,
+        progress=_create_progress_counter("Converted"),
     )
     print(format_added(result))
     if result.backup:
         print(f"To undo this: {_format_restore_command(args.mountpoint, result.backup)}")
         print("That leaves the copied music files on the iPod, where they only take up space.")
+    return 0
+
+
+def _run_update(args: argparse.Namespace) -> int:
+    """Run `gonk update`."""
+    scripts = dict(args.map)
+    old_mappings = [create_mapping({**scripts, **dict(args.old_map)})] if args.old_map else []
+    result = update(
+        args.mountpoint,
+        args.paths,
+        create_mapping(scripts),
+        old_mappings,
+        dry_run=args.dry_run,
+        progress=_create_progress_counter("Read"),
+    )
+    print(format_updated(result, verbose=args.verbose))
+    if result.backup:
+        print(f"To undo this: {_format_restore_command(args.mountpoint, result.backup)}")
     return 0
 
 
@@ -256,10 +309,18 @@ def _confirm_removal() -> bool:
         return False
 
 
-def _show_progress(done: int, total: int) -> None:
-    """Show how many files are converted, on one line that is written over each time."""
-    end = "\n" if done == total else "\r"
-    print(f"Converted {done} of {total} files", end=end, file=sys.stderr, flush=True)
+def _create_progress_counter(action: str) -> Progress | None:
+    """Return a function that shows how many files are done, such as "Read 5 of 20 files"."""
+    # In a file or a pipe, the counter would only be clutter.
+    if not sys.stderr.isatty():
+        return None
+
+    def show_progress(files_done: int, file_count: int) -> None:
+        """Show the numbers on one line, which is written over each time."""
+        end = "\n" if files_done == file_count else "\r"
+        print(f"{action} {files_done} of {file_count} files", end=end, file=sys.stderr, flush=True)
+
+    return show_progress
 
 
 def _run_preview(args: argparse.Namespace) -> int:

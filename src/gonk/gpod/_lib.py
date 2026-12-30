@@ -64,6 +64,8 @@ def load_libraries() -> Libraries:
     gpod.itdb_splr_validate.restype = None
     glib.g_strdup.argtypes = [c_char_p]
     glib.g_strdup.restype = c_void_p
+    glib.g_free.argtypes = [c_void_p]
+    glib.g_free.restype = None
     glib.g_error_free.argtypes = [POINTER(GError)]
     glib.g_error_free.restype = None
     return Libraries(gpod, glib)

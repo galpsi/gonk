@@ -1,6 +1,49 @@
 """What music files and the songs on an iPod have in common."""
 
 import unicodedata
+from typing import Any
+
+from gonk.gpod import Track
+from gonk.mapping import TagMapping
+from gonk.tags import Tags
+
+# Encoders add a little silence, so the same song can differ slightly in length.
+SAME_LENGTH_MS = 2000
+
+
+def tags_for_ipod(mapping: TagMapping, tags: Tags) -> dict[str, Any]:
+    """Return the tags that a file gets on the iPod, by the name of the `Track` field."""
+    mapped = mapping.apply(tags)
+    return {
+        **{field.replace(" ", "_"): _storable_text(value) for field, value in mapped.text.items()},
+        "compilation": mapped.compilation,
+        "year": mapped.year,
+        "track_number": mapped.track_number,
+        "track_total": mapped.track_total,
+        "disc_number": mapped.disc_number,
+        "disc_total": mapped.disc_total,
+    }
+
+
+def is_same_song(track: Track, other: Track, size_is_known: bool) -> bool:
+    """Return whether two tracks look like the same song."""
+    # Without tags, unrelated songs can share a title such as "01", which is the file name.
+    # A missing tag is empty, or "?" with some mappings.
+    has_tags = not {comparable_text(track.artist), comparable_text(track.album)} <= {"", "?"}
+    if not has_tags and not (size_is_known and track.size_bytes == other.size_bytes):
+        return False
+    return (
+        comparable_name(track.title, track.artist, track.album)
+        == comparable_name(other.title, other.artist, other.album)
+        and track.disc_number == other.disc_number
+        and track.track_number == other.track_number
+        and is_same_length(track.length_ms, other.length_ms)
+    )
+
+
+def comparable_name(title: str, artist: str, album: str) -> tuple[str, str, str]:
+    """Return the title, artist and album of a song in the form that is compared."""
+    return comparable_text(title), comparable_text(artist), comparable_text(album)
 
 
 def comparable_text(text: str) -> str:
@@ -10,3 +53,13 @@ def comparable_text(text: str) -> str:
     Accents can be stored in two ways, so they are all stored in the same way here.
     """
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text.strip()).casefold())
+
+
+def is_same_length(length_ms: int, other_ms: int) -> bool:
+    """Return whether two lengths are close enough for the same song."""
+    return abs(length_ms - other_ms) <= SAME_LENGTH_MS
+
+
+def _storable_text(text: str) -> str:
+    """Return text as the database can hold it. A file name can have bytes that aren't text."""
+    return text.encode("utf-8", errors="replace").decode().split("\0")[0]

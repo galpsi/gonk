@@ -5,7 +5,7 @@ Everything returned to callers is a copy, so it stays valid after the database i
 
 import os
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from ctypes import POINTER, byref, cast
 from dataclasses import dataclass
 from types import TracebackType
@@ -13,7 +13,7 @@ from typing import Any, Self
 
 from gonk.gpod._lib import load_libraries
 from gonk.gpod.errors import DatabaseError
-from gonk.gpod.snapshot import Snapshot, take_snapshot
+from gonk.gpod.snapshot import TAG_FIELDS, Snapshot, take_snapshot
 from gonk.gpod.structs import GError, Itdb_Playlist, Itdb_Track
 from gonk.gpod.values import copy_text, list_addresses
 from gonk.types import StrPath
@@ -41,6 +41,7 @@ class Track:
     sort_title: str
     sort_artist: str
     sort_album: str
+    sort_album_artist: str
     sort_composer: str
     compilation: bool
     year: int
@@ -62,7 +63,6 @@ class NewTrack(Track):
     `file_type` is the name iTunes has for the format, and `modified` is in seconds since 1970.
     """
 
-    sort_album_artist: str
     file_type: str
     is_variable_bitrate: bool
     sample_rate: int
@@ -187,12 +187,26 @@ class Database:
             raise DatabaseError("The iPod database has no library playlist")
         track = libs.gpod.itdb_track_new()
         for name, value in _c_field_values(new).items():
-            # libgpod frees its strings with g_free, so it needs its own copy.
-            owned = libs.glib.g_strdup(value.encode()) if isinstance(value, str) else value
-            setattr(track.contents, name, owned)
+            _set_field(track.contents, name, value)
         libs.gpod.itdb_track_add(itdb, track, -1)
         libs.gpod.itdb_playlist_add_track(library, track, -1)
         return int(track.contents.dbid)
+
+    def change_tags(self, tracks: Mapping[int, Track]) -> None:
+        """Give the tracks with these `dbid`s the tags of these copies.
+
+        Other differences, such as the length, are ignored. Raises `DatabaseError` if a track
+        doesn't exist.
+        """
+        found = set()
+        for address in list_addresses(self._open_itdb().contents.tracks):
+            track = cast(address, POINTER(Itdb_Track)).contents
+            if new := tracks.get(track.dbid):
+                found.add(track.dbid)
+                for name, c_name in TAG_FIELDS.items():
+                    _set_field(track, c_name, getattr(new, name))
+        if found != tracks.keys():
+            raise DatabaseError("A track to change isn't in the iPod database")
 
     def remove_tracks(self, track_ids: Collection[int]) -> None:
         """Remove the tracks with these `dbid`s from the library and every playlist.
@@ -261,6 +275,7 @@ def _copy_track(track: Itdb_Track) -> Track:
         sort_title=copy_text(track.sort_title),
         sort_artist=copy_text(track.sort_artist),
         sort_album=copy_text(track.sort_album),
+        sort_album_artist=copy_text(track.sort_albumartist),
         sort_composer=copy_text(track.sort_composer),
         compilation=bool(track.compilation),
         year=track.year,
@@ -276,34 +291,24 @@ def _copy_track(track: Itdb_Track) -> Track:
     )
 
 
+def _set_field(track: Itdb_Track, name: str, value: str | int) -> None:
+    """Set a field of a C track. Empty text is stored as no text, as libgpod does."""
+    if not isinstance(value, str):
+        setattr(track, name, value)
+        return
+    glib = load_libraries().glib
+    glib.g_free(getattr(track, name))
+    # libgpod frees its strings with g_free, so it needs its own copy.
+    setattr(track, name, glib.g_strdup(value.encode()) if value else None)
+
+
 def _c_field_values(new: NewTrack) -> dict[str, str | int]:
     """Return the values of the C track's fields. libgpod sets the others when it adds the track."""
     is_mp3 = new.ipod_path.endswith(".mp3")
-    texts = {
-        "title": new.title,
-        "artist": new.artist,
-        "album": new.album,
-        "albumartist": new.album_artist,
-        "genre": new.genre,
-        "composer": new.composer,
-        "comment": new.comment,
-        "grouping": new.grouping,
-        "sort_title": new.sort_title,
-        "sort_artist": new.sort_artist,
-        "sort_album": new.sort_album,
-        "sort_albumartist": new.sort_album_artist,
-        "sort_composer": new.sort_composer,
+    return {
+        **{c_name: getattr(new, name) for name, c_name in TAG_FIELDS.items()},
         "ipod_path": new.ipod_path,
         "filetype": new.file_type,
-    }
-    return {
-        **{name: value for name, value in texts.items() if value},
-        "compilation": new.compilation,
-        "year": new.year,
-        "track_nr": new.track_number,
-        "tracks": new.track_total,
-        "cd_nr": new.disc_number,
-        "cds": new.disc_total,
         "tracklen": new.length_ms,
         "bitrate": new.bitrate_kbps,
         "size": new.size_bytes,

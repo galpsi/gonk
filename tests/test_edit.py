@@ -48,7 +48,6 @@ def rename_first(db: Database) -> TrackChanges:
     """Give the first track another title, and say so."""
     _, glib = writing_functions()
     track = tracks_in(db)[0]
-    glib.g_free.argtypes = [c_void_p]
     glib.g_free(track.title)
     track.title = glib.g_strdup(b"Renamed")
     return TrackChanges(edited=frozenset({track.dbid}))
@@ -294,6 +293,18 @@ def change_unknown_chapter_value(db: Database) -> TrackChanges:
     return NO_CHANGES
 
 
+def change_title(db: Database) -> TrackChanges:
+    """Change a tag without saying so."""
+    rename_first(db)
+    return NO_CHANGES
+
+
+def change_rating_and_title(db: Database) -> TrackChanges:
+    """Change a song's rating along with its tags."""
+    tracks_in(db)[0].rating = 20
+    return rename_first(db)
+
+
 def lose_playlist_entry(db: Database) -> TrackChanges:
     """Change a track, but also drop it from Favourites."""
     gpod, _ = writing_functions()
@@ -329,6 +340,8 @@ def edit_instead_of_adding(db: Database) -> TrackChanges:
         keep_removed_track,
         edit_instead_of_adding,
         change_rating,
+        change_title,
+        change_rating_and_title,
         change_podcast,
         change_rule,
         change_unknown_rule_value,
@@ -349,8 +362,8 @@ def test_a_change_that_is_not_written_correctly(library: Path) -> None:
     """The result has to be what the change made, also for the tracks it was meant to touch."""
 
     def too_large(db: Database) -> TrackChanges:
-        """Set a value that only fits in memory: the file keeps the rating in a single byte."""
-        track = tracks_in(db)[0]
+        """Set a rating that only fits in memory. The file keeps one byte, so it stays 0."""
+        track = tracks_in(db)[1]
         track.rating = 256
         return TrackChanges(edited=frozenset({track.dbid}))
 

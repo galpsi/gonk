@@ -24,6 +24,7 @@ from gonk.convert import (
     estimate_converted_details,
     read_original,
 )
+from gonk.device import read_ipod_ids
 from gonk.edit import Change, edit_database
 from gonk.errors import GonkError
 from gonk.folders import gonk_folder
@@ -32,14 +33,13 @@ from gonk.ipod_copy import list_unread_playlists, open_ipod
 from gonk.ipod_files import State, read_database_files, sync_folder, write_checked
 from gonk.mapping import TagMapping
 from gonk.music_files import MUSIC_FOLDER, delete_unlisted_files, music_file_path
-from gonk.songs import comparable_text
+from gonk.songs import is_same_song, tags_for_ipod
+from gonk.source_record import RecordError, Source, remember_sources
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
 
 # Room for the new database, and for folders that grow.
 SPARE_BYTES = 20_000_000
-# Encoders add a little silence, so the same song can differ slightly in length.
-SAME_LENGTH_MS = 2000
 
 
 class AddError(GonkError):
@@ -52,7 +52,8 @@ class Added:
 
     `skipped` and `missing` are files of songs that the iPod already lists. For those in `missing`,
     the iPod no longer has the music. `playlist_files_not_kept` has the names of on-the-go playlist
-    files that libgpod doesn't add to the database. Only the backup keeps them. After a dry run, the
+    files that libgpod doesn't add to the database. Only the backup keeps them. `not_recorded` says
+    why gonk couldn't remember the source files, and is empty if it could. After a dry run, the
     sizes of the tracks in `converted` are estimates.
     """
 
@@ -62,6 +63,7 @@ class Added:
     missing: list[str]
     playlist_files_not_kept: list[str]
     backup: Backup | None
+    not_recorded: str = ""
 
 
 @dataclass(frozen=True)
@@ -103,9 +105,13 @@ def add_music(
         check_ffmpeg()
     # Converting can take long, so first find out whether the rest would work.
     _check_free_space(mountpoint, new.values())
-    edit_database(mountpoint, _add_to_database(new), dry_run=True)
+    edit_database(mountpoint, _add_to_database(new, {}), dry_run=True)
     backup = None
+    not_recorded = ""
     if not dry_run:
+        # The iPod may be gone by the time these are needed.
+        ipod_ids = read_ipod_ids(mountpoint)
+        sources_by_id: dict[int, str] = {}
         with _create_temporary_folder() as folder:
             converted = _convert_where_needed(files, Path(folder), conversion, progress)
             new = {
@@ -113,7 +119,19 @@ def add_music(
                 for source in new
             }
             _check_free_space(mountpoint, new.values())
-            backup = _copy_music_and_edit_database(mountpoint, new, converted, state)
+            try:
+                backup = _copy_music_and_edit_database(
+                    mountpoint, new, converted, state, sources_by_id
+                )
+            finally:
+                # After a late failure, the iPod can already list the songs. If it doesn't, these
+                # entries do no harm.
+                # `files.new` still has the lengths from before converting.
+                origins = {
+                    track_id: Source(path, files.new[path].length_ms)
+                    for track_id, path in sources_by_id.items()
+                }
+                not_recorded = _try_to_remember_sources(ipod_ids, origins, mapping)
     return Added(
         tracks=list(new.values()),
         converted=[new[source] for source in originals],
@@ -121,6 +139,7 @@ def add_music(
         missing=files.missing,
         playlist_files_not_kept=list_unread_playlists(state),
         backup=backup,
+        not_recorded=not_recorded,
     )
 
 
@@ -139,7 +158,7 @@ def _sort_files(
         ipod_path = _choose_unused_path(mountpoint, folders, known)
         track, original = _read_new_track(source, mapping, conversion, ipod_path)
         size_is_known = original is None
-        same = [other for other in known if _is_same_song(track, other, size_is_known)]
+        same = [other for other in known if is_same_song(track, other, size_is_known)]
         if not same:
             files.new[source] = track
             if original:
@@ -155,12 +174,16 @@ def _sort_files(
     return files
 
 
-def _add_to_database(new: dict[str, NewTrack]) -> Change:
-    """Return a change that adds tracks to a database."""
+def _add_to_database(new: dict[str, NewTrack], sources_by_id: dict[int, str]) -> Change:
+    """Return a change that adds tracks to a database.
+
+    It fills `sources_by_id` with the source file of each track, by the `dbid` that the track gets.
+    """
 
     def change(db: Database) -> TrackChanges:
         """Add the tracks, and say which ones are new."""
-        return TrackChanges(added=frozenset([db.add_track(track) for track in new.values()]))
+        sources_by_id.update({db.add_track(track): source for source, track in new.items()})
+        return TrackChanges(added=frozenset(sources_by_id))
 
     return change
 
@@ -201,12 +224,17 @@ def _with_converted_details(track: NewTrack, converted: Path | None) -> NewTrack
 
 
 def _copy_music_and_edit_database(
-    mountpoint: StrPath, new: dict[str, NewTrack], converted: dict[str, Path], state: State
+    mountpoint: StrPath,
+    new: dict[str, NewTrack],
+    converted: dict[str, Path],
+    state: State,
+    sources_by_id: dict[int, str],
 ) -> Backup | None:
     """Copy new music to the iPod, then change its database, and return the backup.
 
     `converted` has the files to copy instead of their sources, and `state` is the database that
-    the songs were compared with. If this fails, the copied files are deleted again.
+    the songs were compared with. This fills `sources_by_id` like `_add_to_database`. If it fails,
+    the copied files are deleted again.
     """
     created: list[NewTrack] = []
     try:
@@ -223,11 +251,24 @@ def _copy_music_and_edit_database(
             raise AddError(
                 "The iPod changed while gonk was converting or copying. Nothing was added"
             )
-        return edit_database(mountpoint, _add_to_database(new))
+        return edit_database(mountpoint, _add_to_database(new, sources_by_id))
     except BaseException:
         # After a late failure, the database can already list the new songs.
         delete_unlisted_files(mountpoint, created)
         raise
+
+
+def _try_to_remember_sources(
+    ipod_ids: list[str], sources: dict[int, Source], mapping: TagMapping
+) -> str:
+    """Record where songs came from, or return why that failed. They are on the iPod either way."""
+    if not sources:
+        return ""
+    try:
+        remember_sources(ipod_ids, sources, [mapping])
+    except RecordError as error:
+        return str(error)
+    return ""
 
 
 def _read_new_track(
@@ -239,7 +280,7 @@ def _read_new_track(
     an extension, because that depends on the format.
     """
     try:
-        mapped = mapping.apply(read_tags(source))
+        tags = tags_for_ipod(mapping, read_tags(source))
         original = read_original(source)
         audio = (
             estimate_converted_details(source, original, conversion)
@@ -248,15 +289,8 @@ def _read_new_track(
         )
     except (TagError, AudioError, ConvertError) as error:
         raise AddError(f"{source}: {error}. Nothing was added") from error
-    text = {field.replace(" ", "_"): _storable(value) for field, value in mapped.text.items()}
     track = NewTrack(
-        **text,
-        compilation=mapped.compilation,
-        year=mapped.year,
-        track_number=mapped.track_number,
-        track_total=mapped.track_total,
-        disc_number=mapped.disc_number,
-        disc_total=mapped.disc_total,
+        **tags,
         ipod_path=ipod_path + audio.format.suffix,
         length_ms=audio.length_ms,
         bitrate_kbps=audio.bitrate_kbps,
@@ -268,31 +302,6 @@ def _read_new_track(
         modified=audio.modified,
     )
     return track, original
-
-
-def _storable(text: str) -> str:
-    """Return text as the database can hold it. A file name can have bytes that aren't text."""
-    return text.encode("utf-8", errors="replace").decode().split("\0")[0]
-
-
-def _is_same_song(track: Track, other: Track, size_is_known: bool) -> bool:
-    """Return whether two tracks look like the same song."""
-    # Without tags, unrelated songs can share a title such as "01", which is the file name.
-    # A missing tag is empty, or "?" with some mappings.
-    has_tags = not {comparable_text(track.artist), comparable_text(track.album)} <= {"", "?"}
-    if not has_tags and not (size_is_known and track.size_bytes == other.size_bytes):
-        return False
-    return (
-        _comparable_name(track) == _comparable_name(other)
-        and track.disc_number == other.disc_number
-        and track.track_number == other.track_number
-        and abs(track.length_ms - other.length_ms) <= SAME_LENGTH_MS
-    )
-
-
-def _comparable_name(track: Track) -> tuple[str, str, str]:
-    """Return the title, artist and album of a song in the form that is compared."""
-    return comparable_text(track.title), comparable_text(track.artist), comparable_text(track.album)
 
 
 def _list_music_folders(mountpoint: Path) -> list[str]:

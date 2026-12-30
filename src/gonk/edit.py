@@ -89,7 +89,8 @@ def _change_database_copy(copy: Path, change: Change) -> State:
         written = db.snapshot()
     if has_other_changes(before, written, changes):
         raise EditError(
-            "Saving would also alter other tracks or playlists, so the change was not made"
+            "Saving would also alter other tracks or playlists, or more than a song's tags, "
+            "so the change was not made"
         )
     if written != intended:
         raise EditError("The new database doesn't have the intended changes, so it was not used")

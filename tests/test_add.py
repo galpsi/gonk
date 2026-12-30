@@ -389,6 +389,9 @@ def test_ipod_without_music_folders(ipod: Path, mp3: Path) -> None:
 
 def test_command(ipod: Path, mp3: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The command lists what it did, and how to undo it."""
+    (ipod / "iPod_Control/Device/SysInfo").write_text(
+        "ModelNumStr: M9800\nFirewireGuid: 0x000A27\n"
+    )
     command = ["add", str(ipod), str(mp3), "--map", "album=$nope("]
     assert main([*command, "--dry-run"]) == 1
     assert "Mistake in the script for album" in capsys.readouterr().err
@@ -423,7 +426,7 @@ def test_errors_are_printed(ipod: Path, tmp_path: Path, capsys: pytest.CaptureFi
     assert capsys.readouterr().err.startswith("gonk: ")
 
 
-def test_playlists_that_are_left_out(
+def test_playlist_files_that_are_not_kept(
     ipod: Path, mp3: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """On-the-go playlists after a missing number are named, as they only stay in the backup."""

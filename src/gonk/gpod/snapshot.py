@@ -32,6 +32,29 @@ NOT_KEPT = {
     "userdata_destroy",
 }
 
+# The tags of a `Track`, and their names in C. Editing a track may only change these.
+TAG_FIELDS = {
+    "title": "title",
+    "artist": "artist",
+    "album": "album",
+    "album_artist": "albumartist",
+    "genre": "genre",
+    "composer": "composer",
+    "comment": "comment",
+    "grouping": "grouping",
+    "sort_title": "sort_title",
+    "sort_artist": "sort_artist",
+    "sort_album": "sort_album",
+    "sort_album_artist": "sort_albumartist",
+    "sort_composer": "sort_composer",
+    "compilation": "compilation",
+    "year": "year",
+    "track_number": "track_nr",
+    "track_total": "tracks",
+    "disc_number": "cd_nr",
+    "disc_total": "cds",
+}
+
 YES_OR_NO_RULE = 8  # ITDB_SPLAT_NONE in itdb.h
 
 Record = dict[str, Any]
@@ -76,16 +99,27 @@ class Snapshot:
 def has_other_changes(before: Snapshot, after: Snapshot, changes: TrackChanges) -> bool:
     """Return whether anything differs apart from what `changes` says.
 
-    Playlists may only gain or lose tracks that were added to the database or removed from it.
+    Edited tracks may only get other tags, so they keep their play counts and ratings. Playlists
+    may only gain or lose tracks that were added to the database or removed from it.
     """
-    added_or_removed = changes.added | changes.removed
-    all_changed = added_or_removed | changes.edited
-    return (
+    if (
         after.tracks.keys() - before.tracks.keys() != changes.added
         or before.tracks.keys() - after.tracks.keys() != changes.removed
-        or before.without(all_changed).tracks != after.without(all_changed).tracks
-        or before.without(added_or_removed).playlists != after.without(added_or_removed).playlists
+    ):
+        return True
+    added_or_removed = changes.added | changes.removed
+    before, after = before.without(added_or_removed), after.without(added_or_removed)
+    return before.playlists != after.playlists or any(
+        _without_tags(track) != _without_tags(after.tracks[track_id])
+        if track_id in changes.edited
+        else track != after.tracks[track_id]
+        for track_id, track in before.tracks.items()
     )
+
+
+def _without_tags(track: Record) -> Record:
+    """Return the details of a track that aren't tags."""
+    return {name: value for name, value in track.items() if name not in TAG_FIELDS.values()}
 
 
 def take_snapshot(itdb: Itdb_iTunesDB) -> Snapshot:

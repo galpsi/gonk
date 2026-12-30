@@ -4,10 +4,12 @@ The files go last, so the database never lists a song that gonk has deleted.
 """
 
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
 from gonk.backup import Backup
+from gonk.device import read_ipod_ids
 from gonk.edit import edit_database
 from gonk.errors import GonkError
 from gonk.gpod import Database, Track, TrackChanges
@@ -15,6 +17,7 @@ from gonk.ipod_copy import list_unread_playlists, open_ipod
 from gonk.ipod_files import read_database_files
 from gonk.music_files import delete_unlisted_files
 from gonk.songs import comparable_text
+from gonk.source_record import RecordError, forget_sources
 from gonk.types import StrPath
 
 
@@ -96,4 +99,7 @@ def remove_songs(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool 
             "gonk restore brings them back"
         ) from error
     files_left = delete_unlisted_files(mountpoint, songs.values())
+    # Entries of songs that are gone do no harm, so this isn't worth a warning.
+    with suppress(RecordError):
+        forget_sources(read_ipod_ids(mountpoint), songs.keys())
     return Removed(playlist_files_not_kept, files_left, backup)

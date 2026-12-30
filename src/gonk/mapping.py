@@ -59,12 +59,18 @@ class TagMapping:
             if field not in DEFAULT_SCRIPTS:
                 known = ", ".join(DEFAULT_SCRIPTS)
                 raise MappingError(f"Unknown iPod field '{field}'. Choose from: {known}")
+        self._sources = {**DEFAULT_SCRIPTS, **scripts}
         self._scripts: dict[str, Script] = {}
-        for field, source in {**DEFAULT_SCRIPTS, **scripts}.items():
+        for field, source in self._sources.items():
             try:
                 self._scripts[field] = Script(source)
             except TitleFormatError as error:
                 raise MappingError(f"Mistake in the script for {field}: {error}") from error
+
+    @property
+    def scripts(self) -> dict[str, str]:
+        """The script of every field, also those that weren't given."""
+        return dict(self._sources)
 
     def apply(self, tags: Tags) -> MappedTrack:
         """Run the scripts on a file's tags."""

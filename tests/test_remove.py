@@ -14,10 +14,10 @@ from helpers import ITUNES, files_in, playlist_file, snapshot
 from gonk.add import add_music
 from gonk.backup import list_backups
 from gonk.cli import main
-from gonk.edit import EditError, edit_database
-from gonk.gpod import Database, DatabaseError, TrackChanges
+from gonk.edit import EditError
+from gonk.gpod import Database, DatabaseError
 from gonk.gpod.structs import Itdb_Playlist, Itdb_Track
-from gonk.gpod.values import list_addresses
+from gonk.gpod.values import copy_text, list_addresses
 from gonk.mapping import TagMapping
 from gonk.remove import RemoveError, find_songs, remove_songs
 
@@ -87,17 +87,12 @@ def fail(*_: Any, **__: Any) -> Any:
 def set_path(mountpoint: Path, title: str, ipod_path: str) -> None:
     """Change where the database says that a song's music file is."""
     _, glib = writing_functions()
-
-    def change(db: Database) -> TrackChanges:
-        """Change the path of the song with this title."""
-        [track_id] = [i for i, track in db.tracks_by_id().items() if track.title == title]
+    with Database.open(mountpoint) as db:
         for address in list_addresses(db._open_itdb().contents.tracks):
             track = cast(address, POINTER(Itdb_Track)).contents
-            if track.dbid == track_id:
+            if copy_text(track.title) == title:
                 track.ipod_path = glib.g_strdup(ipod_path.encode())
-        return TrackChanges(edited=frozenset({track_id}))
-
-    edit_database(mountpoint, change)
+        db.write()
 
 
 @pytest.mark.parametrize(

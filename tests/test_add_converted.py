@@ -19,6 +19,7 @@ from gonk.cli import main
 from gonk.convert import Conversion, ConvertError
 from gonk.gpod import Database, Track
 from gonk.mapping import TagMapping
+from gonk.source_record import Source, read_record
 
 MUSIC = "iPod_Control/Music"
 MAPPING = TagMapping({"album": "[$year(%date%): ]%album%"})
@@ -64,6 +65,18 @@ def test_flac(fake_ipod: Path, flac: Path, cache_folder: Path) -> None:
     assert result.tracks[0].modified == int(flac.stat().st_mtime)
     assert flac.read_bytes() == before
     assert list(cache_folder.iterdir()) == []
+
+
+def test_original_is_recorded(fake_ipod: Path, flac: Path) -> None:
+    """gonk remembers the length of the original file, not that of the converted one."""
+    (fake_ipod / "iPod_Control/Device/SysInfo").write_text(
+        "ModelNumStr: M9800\nFirewireGuid: 0x1\n"
+    )
+    audio = FLAC(flac)
+    result = add_music(fake_ipod, [str(flac)], MAPPING)
+    original_ms = round(audio.info.length * 1000)
+    assert result.tracks[0].length_ms != original_ms
+    assert list(read_record(["0x1"]).sources.values()) == [Source(str(flac), original_ms)]
 
 
 def test_temporary_folder(cache_folder: Path) -> None:
