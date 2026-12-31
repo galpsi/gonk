@@ -7,6 +7,7 @@ import dataclasses
 import math
 import time
 import unicodedata
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from gonk.add import Added
@@ -113,54 +114,87 @@ def format_removed(result: Removed, count: int) -> str:
 
 
 def format_updated(result: Updated, *, verbose: bool = False) -> str:
-    """Format the songs whose tags changed, or would, as the text `gonk update` prints.
-
-    The songs that weren't updated come last, where a long list of changes can't hide them.
-    """
-    has_changes = bool(result.songs or result.songs_with_new_sort_artist)
-    lines = []
-    if result.songs:
-        action = "Updated" if result.backup else "Would update"
-        lines.append(f"{action} {_track_count(len(result.songs))}:")
-        for song in result.songs:
+    """Format what `gonk update` did, or would do. With `verbose`, every song is listed."""
+    changed_songs = [*result.songs, *result.songs_with_new_sort_artist]
+    lines = _format_update_summary(result)
+    lines += _format_grouped_changes(changed_songs, verbose)
+    if verbose and changed_songs:
+        lines.append("Changes by song:")
+        for song in changed_songs:
             lines += _format_updated_song(song)
-    if result.songs_with_new_sort_artist:
-        count = _track_count(len(result.songs_with_new_sort_artist))
-        lines.append(f"New sort artist, so that the iPod doesn't list an artist twice: {count}")
-        for song in result.songs_with_new_sort_artist:
-            lines += _format_updated_song(song)
-    if not has_changes:
-        lines.append("No tags to change. The iPod was not changed.")
-    lines += _format_songs_not_updated(result.matches, verbose)
+    lines += _format_matching_problems(result.matches, verbose)
+    if not verbose and (changed_songs or result.matches.unmatched):
+        lines.append("--verbose lists every song.")
     if result.not_recorded:
         lines.append(f"gonk can't use its record of source files: {printable(result.not_recorded)}")
     if result.playlist_files_not_kept:
         lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
-    if has_changes and not result.backup:
+    if changed_songs and not result.backup:
         lines.append("Nothing was changed.")
     return "\n".join(lines)
 
 
-def _format_songs_not_updated(matches: Matches, verbose: bool) -> list[str]:
-    """Explain which songs weren't updated, and why.
+def _format_update_summary(result: Updated) -> list[str]:
+    """Count what happened to the songs on the iPod. Each song is only counted once."""
+    with_new_sort_artist = {song.before for song in result.songs_with_new_sort_artist}
+    unclear = [song for song in result.matches.unclear if song not in with_new_sort_artist]
+    unmatched = [song for song in result.matches.unmatched if song not in with_new_sort_artist]
+    changed = {
+        "all tags, from their music files": len(result.songs),
+        "only the sort artist, so that the iPod doesn't list an artist twice": len(
+            result.songs_with_new_sort_artist
+        ),
+    }
+    not_changed = {
+        "nothing to change": len(result.matches.files) - len(result.songs),
+        "more than one song or music file matches": len(unclear),
+        "music file not found": len(unmatched),
+    }
+    changed_count = sum(changed.values())
+    total = _track_count(changed_count + sum(not_changed.values()))
+    action = "Updated" if result.backup else "Would update"
+    lines = ["No tags to change. The iPod was not changed."]
+    if changed_count:
+        lines = [f"{action} {changed_count} of {total}:", *_format_counts(changed)]
+    if any(not_changed.values()):
+        lines += ["Not updated:", *_format_counts(not_changed)]
+    return lines
 
-    Songs without a file are only counted if others have one, because updating a single album
-    leaves out the rest of the iPod.
+
+def _format_grouped_changes(songs: list[UpdatedSong], verbose: bool) -> list[str]:
+    """List the changes to each tag, the most common first, and how many songs have each one."""
+    counts_by_tag: dict[str, Counter[str]] = defaultdict(Counter)
+    for song in songs:
+        for tag, change in _list_changes(song).items():
+            counts_by_tag[tag][change] += 1
+    lines = []
+    for tag, counts in counts_by_tag.items():
+        lines.append(f"{tag}:")
+        lines += _shorten_list(_format_counts(dict(counts.most_common())), verbose)
+    return lines
+
+
+def _format_counts(counts: dict[str, int]) -> list[str]:
+    """Format numbers in a column, each with what it counts. Zeros are left out."""
+    return [f"{count:6}  {text}" for text, count in counts.items() if count]
+
+
+def _format_matching_problems(matches: Matches, verbose: bool) -> list[str]:
+    """Name the files that can't be read, and the songs without a music file.
+
+    Songs that no file was found for are only named if that is so for all of them, because
+    updating a single album leaves out the rest of the iPod.
     """
     lines = []
     if matches.unreadable:
         lines.append("Files that can't be read:")
-        lines += _shorten_list([f"  {printable(error)}" for error in matches.unreadable], verbose)
+        errors = [f"  {printable(error)}" for error in matches.unreadable]
+        lines += _shorten_list(errors, verbose)
     if matches.unclear:
-        count = _track_count(len(matches.unclear))
-        lines.append(f"Not updated, because more than one song or music file matches: {count}")
+        lines.append("More than one song or music file matches:")
         lines += _shorten_list([_track_line(song) for song in matches.unclear], verbose)
-    if matches.unmatched:
-        count = _track_count(len(matches.unmatched))
-        summary = f"Not updated, because gonk didn't find the music file: {count}"
-        if matches.files and not verbose:
-            return [*lines, f"{summary} (--verbose lists them)"]
-        lines.append(summary)
+    if matches.unmatched and (verbose or not matches.files):
+        lines.append("Music file not found:")
         lines += _shorten_list([_track_line(song) for song in matches.unmatched], verbose)
         lines.append(
             "Give the folder that has their files. If they were added with another mapping that "
@@ -177,14 +211,20 @@ def _shorten_list(lines: list[str], verbose: bool) -> list[str]:
 
 
 def _format_updated_song(song: UpdatedSong) -> list[str]:
-    """Format the tags of a song that changed, with the old and the new value."""
-    lines = [_track_line(song.before)]
+    """Format a song and the changes to its tags."""
+    changes = [f"    {tag}: {change}" for tag, change in _list_changes(song).items()]
+    return [_track_line(song.before), *changes]
+
+
+def _list_changes(song: UpdatedSong) -> dict[str, str]:
+    """Return the changes to a song, such as "? → Björk", by the name of the tag."""
+    changes = {}
     for field in dataclasses.fields(Track):
         old_value, new_value = getattr(song.before, field.name), getattr(song.after, field.name)
         if old_value != new_value:
-            name = field.name.replace("_", " ").capitalize()
-            lines.append(f"    {name}: {_format_change(old_value, new_value)}")
-    return lines
+            tag = field.name.replace("_", " ").capitalize()
+            changes[tag] = _format_change(old_value, new_value)
+    return changes
 
 
 def _format_change(old_value: str | int, new_value: str | int) -> str:

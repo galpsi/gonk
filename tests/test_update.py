@@ -21,7 +21,7 @@ from gonk.update import UpdateError, update_songs
 
 IDS = ["0x000A27"]
 PLAIN = TagMapping({})
-NEW_SORT_ARTIST = "New sort artist, so that the iPod doesn't list an artist twice: 1 track\n"
+NEW_SORT_ARTIST = "     1  only the sort artist, so that the iPod doesn't list an artist twice\n"
 YEAR_FIRST = "album=[$year(%date%): ]%album%"
 
 
@@ -105,7 +105,9 @@ def test_second_run_changes_nothing(
     before = files_in(ipod)
     capsys.readouterr()
     assert main(["update", str(ipod), "--map", YEAR_FIRST]) == 0
-    assert capsys.readouterr().out == "No tags to change. The iPod was not changed.\n"
+    assert capsys.readouterr().out == (
+        "No tags to change. The iPod was not changed.\nNot updated:\n     1  nothing to change\n"
+    )
     assert files_in(ipod) == before
 
 
@@ -147,7 +149,7 @@ def test_space_at_the_end(ipod: Path, music: Path, capsys: pytest.CaptureFixture
     """The song is found without --old-map, and quotes show the space that is taken away."""
     rename_song(ipod, title="Roads ")
     main(["update", str(ipod), str(music)])
-    assert '    Title: "Roads " → "Roads"\n' in capsys.readouterr().out
+    assert 'Title:\n     1  "Roads " → "Roads"\n' in capsys.readouterr().out
     assert albums_in(ipod) == {"Roads": "Dummy"}
 
 
@@ -164,10 +166,10 @@ def test_unknown_mapping(ipod: Path, music: Path, capsys: pytest.CaptureFixture[
     command = ["update", str(ipod), str(music), "--map", YEAR_FIRST]
     assert main(command) == 0
     output = capsys.readouterr().out
-    assert "find the music file: 1 track\n  Portishead - 1994 Dummy - Roads\n" in output
+    assert "Music file not found:\n  Portishead - 1994 Dummy - Roads\n" in output
     assert "--old-map" in output
     assert main([*command, "--old-map", "album=%date% %album%"]) == 0
-    assert "Album: 1994 Dummy → 1994: Dummy" in capsys.readouterr().out
+    assert "     1  1994 Dummy → 1994: Dummy" in capsys.readouterr().out
     albums = [scripts["album"] for scripts in read_record(IDS).mappings]
     assert albums == ["%date% %album%", "[$year(%date%): ]%album%"]
 
@@ -196,20 +198,20 @@ def test_command(ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]) ->
     options = ["--map", YEAR_FIRST, "--map", "genre=", "--map", "compilation=1"]
     command = ["update", str(ipod), str(music), *options]
     changes = (
-        "  Portishead - Dummy - Roads\n"
-        "    Album: Dummy → 1994: Dummy\n"
-        "    Genre: Trip Hop → (empty)\n"
-        "    Compilation: no → yes\n"
+        "     1  all tags, from their music files\n"
+        "Album:\n     1  Dummy → 1994: Dummy\n"
+        "Genre:\n     1  Trip Hop → (empty)\n"
+        "Compilation:\n     1  no → yes\n"
     )
     before = snapshot(ipod)
     assert main([*command, "--dry-run"]) == 0
     output = capsys.readouterr().out
     unreadable = f"Files that can't be read:\n  {music}/bad.mp3: "
-    assert output.startswith(f"Would update 1 track:\n{changes}{unreadable}")
+    assert output.startswith(f"Would update 1 of 1 track:\n{changes}{unreadable}")
     assert output.endswith("\nNothing was changed.\n")
     assert main(command) == 0
     output = capsys.readouterr().out
-    assert output.startswith(f"Updated 1 track:\n{changes}{unreadable}")
+    assert output.startswith(f"Updated 1 of 1 track:\n{changes}{unreadable}")
     undo = output.split("To undo this: gonk ")[1].splitlines()[0]
     assert main(undo.split()) == 0
     assert snapshot(ipod) == before
@@ -225,7 +227,7 @@ def test_numbers_without_a_value(
     capsys.readouterr()
     main(["update", str(ipod)])
     output = capsys.readouterr().out
-    assert "    Track number: (empty) → 8\n    Track total: (empty) → 11\n" in output
+    assert "Track number:\n     1  (empty) → 8\nTrack total:\n     1  (empty) → 11\n" in output
 
 
 def test_long_lists_are_shortened(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -238,13 +240,32 @@ def test_long_lists_are_shortened(ipod: Path, capsys: pytest.CaptureFixture[str]
     assert "Song 10\nGive the folder" in capsys.readouterr().out
 
 
+def test_same_changes_are_grouped(
+    ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The most common change comes first. Only --verbose says which songs have it."""
+    main(["add", str(ipod), make_song(music, "Jóga"), make_song(music, "Hunter")])
+    capsys.readouterr()
+    command = ["update", str(ipod), str(music), "--map", YEAR_FIRST, "--dry-run"]
+    main(command)
+    output = capsys.readouterr().out
+    grouped = "Album:\n     2  Homogenic → 1997: Homogenic\n     1  Dummy → 1994: Dummy\n"
+    assert grouped in output
+    assert "Hunter" not in output
+    main([*command, "--verbose"])
+    output = capsys.readouterr().out
+    assert grouped in output
+    assert "  Björk - Homogenic - Hunter\n    Album: Homogenic → 1997: Homogenic\n" in output
+
+
 def test_updating_one_album(ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """It's normal that the rest of the iPod has no file, so those songs are only counted."""
     add_tracks(ipod, [{"title": "Hunter"}, {"title": "Jóga"}], "More")
     command = ["update", str(ipod), str(music), "--map", "genre=New", "--dry-run"]
     main(command)
     output = capsys.readouterr().out
-    assert "find the music file: 2 tracks (--verbose lists them)\nNothing was changed." in output
+    assert "     2  music file not found\n" in output
+    assert output.endswith("--verbose lists every song.\nNothing was changed.\n")
     assert "Hunter" not in output
     main([*command, "--verbose"])
     assert "Hunter\n  Unknown artist - Unknown album - Jóga\n" in capsys.readouterr().out
@@ -256,7 +277,7 @@ def test_unclear_songs(ipod: Path, music: Path, capsys: pytest.CaptureFixture[st
     change_tag(music / "other.m4a", date="2014")
     before = files_in(ipod)
     assert main(["update", str(ipod), str(music), "--map", "genre=New"]) == 0
-    assert "music file matches: 1 track\n  Portishead - Dummy" in capsys.readouterr().out
+    assert "music file matches:\n  Portishead - Dummy" in capsys.readouterr().out
     assert files_in(ipod) == before
 
 
@@ -267,15 +288,19 @@ def test_artist_stays_together(ipod: Path, music: Path, capsys: pytest.CaptureFi
     add_tracks(ipod, [unknown, other_artist], "More")
     command = ["update", str(ipod), str(music), "--map", "sort artist=$upper(%artist%)"]
     before = snapshot(ipod)
-    change = "  Portishead - Unknown album - Glory Box\n    Sort artist: ? → PORTISHEAD\n"
+    change = "     1  ? → PORTISHEAD\n"
     main([*command, "--dry-run"])
     output = capsys.readouterr().out
-    assert NEW_SORT_ARTIST + change in output
-    assert "find the music file: 2 tracks" in output
+    assert "Would update 2 of 3 tracks:\n" in output
+    assert NEW_SORT_ARTIST in output
+    assert change in output
+    # "Glory Box" is already counted as a song with a new sort artist.
+    assert "     1  music file not found\n" in output
     assert snapshot(ipod) == before
     main(command)
     output = capsys.readouterr().out
-    assert NEW_SORT_ARTIST + change in output
+    assert "Updated 2 of 3 tracks:\n" in output
+    assert change in output
     after = snapshot(ipod).tracks
     changed = {
         track["title"]: {name for name in track if track[name] != before.tracks[track_id][name]}
@@ -285,6 +310,23 @@ def test_artist_stays_together(ipod: Path, music: Path, capsys: pytest.CaptureFi
     assert changed == {"Roads": {"sort_artist"}, "Glory Box": {"sort_artist"}, "Hunter": set()}
 
 
+def test_songs_with_a_new_sort_artist_are_still_explained(
+    ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Their other tags stay the same, so the user has to know that gonk needs their file."""
+    details = {"artist": "Portishead", "sort_artist": "?", "tracklen": 200_000}
+    songs = [{"title": "Glory Box", **details}, {"title": "Numb", **details}]
+    add_tracks(ipod, songs, "More")
+    for name, date in [("1", "1994"), ("2", "2014")]:
+        path = make_song(music, name, artist="Portishead", date=date)
+        change_tag(path, title="Glory Box", album="")
+    main(["update", str(ipod), str(music), "--verbose"])
+    output = capsys.readouterr().out
+    assert "Updated 2 of 3 tracks:\n     2  only the sort artist" in output
+    assert "file matches:\n  Portishead - Unknown album - Glory Box\n" in output
+    assert "not found:\n  Portishead - Unknown album - Numb\nGive the folder" in output
+
+
 def test_artist_that_was_split_before(
     ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -292,8 +334,8 @@ def test_artist_that_was_split_before(
     add_tracks(ipod, [{"title": "Glory Box", "artist": "Portishead", "sort_artist": "?"}], "More")
     main(["update", str(ipod), str(music)])
     output = capsys.readouterr().out
-    assert output.startswith(NEW_SORT_ARTIST)
-    assert "Sort artist: ? → (empty)" in output
+    assert output.startswith(f"Updated 1 of 2 tracks:\n{NEW_SORT_ARTIST}")
+    assert "Sort artist:\n     1  ? → (empty)\n" in output
     assert "To undo this" in output
 
 
@@ -389,7 +431,7 @@ def test_unusable_record(
     assert main(["update", str(ipod), str(music), "--map", "genre=New"]) == 0
     output = capsys.readouterr().out
     assert "gonk can't use its record of source files: " in output
-    assert "Genre: Trip Hop → New" in output
+    assert "Trip Hop → New" in output
     assert record_file.read_text() == "damaged"
 
 
