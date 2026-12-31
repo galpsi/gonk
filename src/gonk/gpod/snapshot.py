@@ -61,12 +61,21 @@ Record = dict[str, Any]
 
 
 @dataclass(frozen=True)
+class PlaylistAddition:
+    """The `dbid`s of tracks that were added to the end of a playlist, in order."""
+
+    playlist_id: int
+    track_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class TrackChanges:
-    """The `dbid`s of the tracks that a change added, edited and removed."""
+    """The `dbid`s of the tracks that a change added, edited, removed or put in a playlist."""
 
     added: frozenset[int] = frozenset()
     edited: frozenset[int] = frozenset()
     removed: frozenset[int] = frozenset()
+    added_to_playlist: PlaylistAddition | None = None
 
 
 @dataclass(frozen=True)
@@ -100,8 +109,12 @@ def has_other_changes(before: Snapshot, after: Snapshot, changes: TrackChanges) 
     """Return whether anything differs apart from what `changes` says.
 
     Edited tracks may only get other tags, so they keep their play counts and ratings. Playlists
-    may only gain or lose tracks that were added to the database or removed from it.
+    may only gain or lose tracks that were added to the database or removed from it, apart from
+    the ones in `added_to_playlist`.
     """
+    if changes.added_to_playlist:
+        playlists = _expected_playlists(before, after, changes.added_to_playlist)
+        before = Snapshot(before.tracks, playlists)
     if (
         after.tracks.keys() - before.tracks.keys() != changes.added
         or before.tracks.keys() - after.tracks.keys() != changes.removed
@@ -115,6 +128,29 @@ def has_other_changes(before: Snapshot, after: Snapshot, changes: TrackChanges) 
         else track != after.tracks[track_id]
         for track_id, track in before.tracks.items()
     )
+
+
+def _expected_playlists(
+    before: Snapshot, after: Snapshot, addition: PlaylistAddition
+) -> list[Record]:
+    """Return the playlists from `before`, with the tracks added to the right one.
+
+    A new playlist comes from `after`, but only if it has exactly the added tracks.
+    """
+    added = list(addition.track_ids)
+    if any(playlist["id"] == addition.playlist_id for playlist in before.playlists):
+        return [
+            {**playlist, "members": playlist["members"] + added}
+            if playlist["id"] == addition.playlist_id
+            else playlist
+            for playlist in before.playlists
+        ]
+    new_playlists = [
+        playlist
+        for playlist in after.playlists
+        if playlist["id"] == addition.playlist_id and playlist["members"] == added
+    ]
+    return before.playlists + new_playlists
 
 
 def _without_tags(track: Record) -> Record:

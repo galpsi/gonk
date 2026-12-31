@@ -6,7 +6,7 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 
 **How it is known**
 - **test**: one of gonk's tests covers this case.
-- **real databases**: seen by comparing files from a 4th gen and a Mini 2nd gen before and after a write.
+- **real databases**: seen by comparing files from a 3rd gen, a 4th gen and a Mini 2nd gen before and after a write.
 - **source**: read in `itdb.c` from libgpod's master branch, which can differ from 0.8.3.
 
 ## Opening a database
@@ -22,6 +22,7 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | It adds on-the-go playlists as normal ones, up to the first missing file number. | Leaves the rest out, as they are normally leftovers | test |
 | It gives those playlists a new random ID each time, until the database is written. | Takes all its snapshots after the playlists are added | seen while testing |
 | It drops text with a broken character, such as half an emoji. If a title was only cut off at the end, it keeps the rest. | Refuses to change the database if readable text would be lost | test |
+| It gives a playlist without a creation date the current time, each time it opens the database. The next write saves that date. The library playlist of a 3rd gen had none. | Nothing | real iPod |
 | It sets `transferred` on every track it reads. New tracks don't have it. | Doesn't compare it | test |
 
 ## Adding a track
@@ -42,6 +43,11 @@ gonk uses the unmodified library from Debian and Ubuntu (tested with 0.8.3-23).
 | `itdb_track_remove` leaves the track in its playlists, which then point at freed memory. | Takes it out of every playlist first. If one were left, the check before saving would refuse the change | test |
 | `itdb_playlist_remove_track` removes one entry, but a playlist can have a track more than once. | Calls it for each entry | test |
 | It doesn't delete the music file. | Deletes it after the new database is on the iPod | test |
+
+## Changing playlists
+| What libgpod does | What gonk does | Known from |
+|---|---|---|
+| It opens a database in which two playlists have the same ID, and `itdb_playlist_by_id` returns the first one. | Refuses to add to a playlist if another one has its ID | test |
 
 ## Writing a database
 | What libgpod does | What gonk does | Known from |

@@ -4,7 +4,7 @@ from gonk.gpod._lib import LibgpodNotFoundError
 from gonk.gpod.db import Database, NewTrack, Playlist, Track
 from gonk.gpod.errors import DatabaseError
 from gonk.gpod.raw import find_lost_text
-from gonk.gpod.snapshot import TAG_FIELDS, TrackChanges, has_other_changes
+from gonk.gpod.snapshot import TAG_FIELDS, PlaylistAddition, TrackChanges, has_other_changes
 
 __all__ = [
     "TAG_FIELDS",
@@ -13,6 +13,7 @@ __all__ = [
     "LibgpodNotFoundError",
     "NewTrack",
     "Playlist",
+    "PlaylistAddition",
     "Track",
     "TrackChanges",
     "find_lost_text",

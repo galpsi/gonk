@@ -29,8 +29,8 @@ Back up on the computer, and treat the database, play counts and on-the-go playl
 1. Copy the database files and device information to a temporary folder. The music isn't needed.
 2. Stop unless the iPod is a 3rd gen, 4th gen or Mini. Later models need files that gonk doesn't handle, such as ArtworkDB.
 3. Stop if the file has damaged text that libgpod would drop when it opens it. gonk reads the file itself for this, because the comparison below can't see that loss.
-4. Make the change in the copy with libgpod. It says which tracks it meant to add, edit and remove.
-5. Open the result again, and compare every track and playlist field in libgpod's public structures, except those it sets anew each time. Stop if other tracks were added, edited or removed, if a playlist or a smart playlist rule is different, or if a track that already existed left or joined a playlist. Also stop if the change itself wasn't written correctly.
+4. Make the change in the copy with libgpod. It says which tracks it meant to add, edit and remove, and which ones it put at the end of a playlist.
+5. Open the result again, and compare every track and playlist field in libgpod's public structures, except those it sets anew each time. Stop if other tracks were added, edited or removed, if a playlist or a smart playlist rule is different, or if a track that already existed left a playlist, or joined one without the change saying so. Also stop if the change itself wasn't written correctly.
 6. A dry run ends here, so it finds the same problems as a real one without writing to the iPod.
 7. Back up the iPod, and replace its files as described below.
 
@@ -61,4 +61,4 @@ If anything fails before step 4, the old files are put back. A file that can't b
 - libgpod adds new skips to the database, but not their dates. This only matters for iPods that record skips, and the 4th gen and Mini 2nd gen used for testing don't.
 - One byte of each playlist (0x53) may say whether it is sorted in descending order, but this isn't confirmed. libgpod ignores it, so a change would reset it to 0, and the comparison can't see that. It is already 0 in every playlist of the two real databases.
 - gonk refuses to change a database that has a smart playlist rule such as "Compilation is set", if the rule has the value that libgpod's own header describes. libgpod clears it on every write, and it isn't known whether iPods use it. Neither real database has such a rule.
-- A change can add, edit or remove tracks. It can put new tracks in playlists, but can't edit playlists yet.
+- A change can add, edit or remove tracks, create a playlist, and add tracks to the end of one. It can't take tracks out of a playlist, or rename, reorder or delete playlists yet.

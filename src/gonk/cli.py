@@ -13,6 +13,7 @@ from gonk import __version__
 from gonk.backup import Backup
 from gonk.formatting import (
     format_added,
+    format_added_to_playlist,
     format_backups,
     format_found,
     format_library,
@@ -24,6 +25,7 @@ from gonk.formatting import (
 from gonk.ops import (
     OperationError,
     add,
+    add_to_playlist,
     back_up,
     create_mapping,
     find,
@@ -34,6 +36,7 @@ from gonk.ops import (
     restore,
     update,
 )
+from gonk.remove import Found
 from gonk.types import Progress
 
 SEARCH_FIELDS = ("artist", "album", "title")
@@ -148,6 +151,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="list the songs, but don't change the iPod"
     )
     rm_parser.set_defaults(run=_run_rm)
+
+    playlist_parser = commands.add_parser("playlist", help="change an iPod's playlists")
+    playlist_commands = playlist_parser.add_subparsers(title="commands", required=True)
+    playlist_add_parser = playlist_commands.add_parser(
+        "add",
+        help="add songs on the iPod to a playlist",
+        description="Add songs that are already on the iPod to the end of a playlist. The "
+        "playlist is created if there is none with that name. A song has to match every option "
+        "that is given. The whole text has to match, but upper and lower case don't matter. "
+        "Podcasts are left alone.",
+    )
+    _add_mountpoint_argument(playlist_add_parser)
+    playlist_add_parser.add_argument("name", help="the name of the playlist")
+    for field in SEARCH_FIELDS:
+        playlist_add_parser.add_argument(f"--{field}", help=f"add songs with this {field}")
+    playlist_add_parser.add_argument(
+        "--dry-run", action="store_true", help="list the songs, but don't change the iPod"
+    )
+    playlist_add_parser.set_defaults(run=_run_playlist_add)
     return parser
 
 
@@ -275,11 +297,29 @@ def _run_update(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_rm(args: argparse.Namespace) -> int:
-    """Run `gonk rm`."""
+def _find_wanted_songs(args: argparse.Namespace) -> Found:
+    """Find the songs that match the search options."""
     options = {field: getattr(args, field) for field in SEARCH_FIELDS}
     wanted = {field: text for field, text in options.items() if text is not None}
-    found = find(args.mountpoint, wanted)
+    return find(args.mountpoint, wanted)
+
+
+def _run_playlist_add(args: argparse.Namespace) -> int:
+    """Run `gonk playlist add`."""
+    found = _find_wanted_songs(args)
+    if not found.songs:
+        print(format_found(found, []))
+        return 0
+    result = add_to_playlist(args.mountpoint, args.name, found.songs, dry_run=args.dry_run)
+    print(format_added_to_playlist(found, result))
+    if result.backup:
+        print(f"To undo this: {_format_restore_command(args.mountpoint, result.backup)}")
+    return 0
+
+
+def _run_rm(args: argparse.Namespace) -> int:
+    """Run `gonk rm`."""
+    found = _find_wanted_songs(args)
     if not found.songs:
         print(format_found(found, []))
         return 0

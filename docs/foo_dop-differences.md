@@ -20,6 +20,7 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Removing songs | songs are picked in its own list of the iPod's library | `gonk rm` finds songs by artist, album or title, and leaves podcasts alone | gonk has no library view yet, and podcasts belong to the program that added them |
 | Record of source files | `dopdb`, on the iPod | one file for each iPod, on the computer. It also has every mapping that was used | the paths only make sense on that computer ([ADR 0006](adr/0006-remember-source-files-and-mappings.md)) |
 | Updating tags | "Update Metadata" | `gonk update` also finds songs that it didn't add, by comparing their tags. It leaves out podcasts and unclear songs | a wrong match would give a song the tags of another one |
+| Playlists | copies playlists from foobar2000 | `gonk playlist add` adds songs that are already on the iPod to a playlist there | gonk has no playlists of its own to copy |
 
 ## Not built yet
 | Area | foo_dop |

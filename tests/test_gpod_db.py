@@ -50,7 +50,15 @@ def test_empty_ipod(fake_ipod: Path) -> None:
     with Database.open(fake_ipod) as db:
         assert db.name == "TEST"
         assert db.tracks() == []
-        assert db.playlists() == [Playlist("TEST", is_master=True, is_smart=False, tracks=())]
+        [library] = db.playlists()
+    assert library == Playlist(
+        playlist_id=library.playlist_id,
+        name="TEST",
+        is_master=True,
+        is_smart=False,
+        is_podcast=False,
+        track_ids=(),
+    )
 
 
 def test_reads_every_track_field(fake_ipod: Path) -> None:
@@ -98,11 +106,12 @@ def test_playlists_keep_track_order_after_close(fake_ipod: Path) -> None:
     add_tracks(fake_ipod, [{"title": "One"}, {"title": "Two"}], "Favourites")
     with Database.open(fake_ipod) as db:
         master, favourites = db.playlists()
+        titles = {track_id: track.title for track_id, track in db.tracks_by_id().items()}
 
     assert master.is_master
     assert favourites.name == "Favourites"
     assert not favourites.is_master
-    assert [track.title for track in favourites.tracks] == ["One", "Two"]
+    assert [titles[track_id] for track_id in favourites.track_ids] == ["One", "Two"]
 
 
 def test_missing_database(tmp_path: Path) -> None:

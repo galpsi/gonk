@@ -16,6 +16,7 @@ from gonk.gpod import Track
 from gonk.mapping import MappedTrack
 from gonk.matching import Matches
 from gonk.ops import Library
+from gonk.playlist import AddedToPlaylist
 from gonk.remove import Found, Removed
 from gonk.update import Updated, UpdatedSong
 
@@ -29,7 +30,7 @@ def format_library(library: Library) -> str:
     for playlist in library.playlists:
         note = " (whole library)" if playlist.is_master else ""
         name = printable(playlist.name) or "Unnamed playlist"
-        lines.append(f"  {name}: {_track_count(len(playlist.tracks))}{note}")
+        lines.append(f"  {name}: {_track_count(len(playlist.track_ids))}{note}")
 
     lines.append("")
     if not library.tracks:
@@ -85,10 +86,8 @@ def format_added(result: Added) -> str:
 
 
 def format_found(found: Found, playlist_files_not_kept: list[str]) -> str:
-    """Format the songs that `gonk rm` would remove."""
-    lines = []
-    if found.podcast_count:
-        lines.append(f"Podcasts that match are left alone: {_track_count(found.podcast_count)}")
+    """Format the songs that `gonk rm` would remove, or say that no songs match."""
+    lines = _format_podcasts_found(found)
     if not found.songs:
         return "\n".join([*lines, "No songs match. Nothing was changed."])
     songs = found.songs.values()
@@ -96,6 +95,38 @@ def format_found(found: Found, playlist_files_not_kept: list[str]) -> str:
     lines += [_track_line(song) for song in songs]
     if playlist_files_not_kept:
         lines.append(_format_playlist_files_not_kept(playlist_files_not_kept))
+    return "\n".join(lines)
+
+
+def _format_podcasts_found(found: Found) -> list[str]:
+    """Say how many podcasts match a search, because they are left alone."""
+    if not found.podcast_count:
+        return []
+    return [f"Podcasts that match are left alone: {_track_count(found.podcast_count)}"]
+
+
+def format_added_to_playlist(found: Found, result: AddedToPlaylist) -> str:
+    """Format the songs that `gonk playlist add` added to a playlist, or would add."""
+    lines = _format_podcasts_found(found)
+    if result.already_there_count:
+        lines.append(f"Already in the playlist: {_track_count(result.already_there_count)}")
+    if not result.songs:
+        return "\n".join([*lines, "Nothing was changed."])
+    playlist = f'the playlist "{printable(result.playlist_name)}"'
+    count = _track_count(len(result.songs))
+    if result.is_new_playlist and result.backup:
+        lines.append(f"Created {playlist} and added {count}:")
+    elif result.is_new_playlist:
+        lines.append(f"Would create {playlist} and add {count}:")
+    elif result.backup:
+        lines.append(f"Added {count} to {playlist}:")
+    else:
+        lines.append(f"Would add {count} to {playlist}:")
+    lines += [_track_line(song) for song in result.songs]
+    if result.playlist_files_not_kept:
+        lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
+    if not result.backup:
+        lines.append("Nothing was changed.")
     return "\n".join(lines)
 
 
