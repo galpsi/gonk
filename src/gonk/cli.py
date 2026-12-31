@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="list the changes, but don't change the iPod"
     )
     update_parser.add_argument(
-        "--verbose", action="store_true", help="list every song that wasn't updated"
+        "--verbose", action="store_true", help="list every song, and all of its changes"
     )
     update_parser.set_defaults(run=_run_update)
 
