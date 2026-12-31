@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from gonk.backup import Backup, save_backup
+from gonk.backup import Backup, delete_old_backups, save_backup
 from gonk.device import WRITABLE_GENERATIONS, read_ipod_ids
 from gonk.errors import GonkError
 from gonk.gpod import Database, TrackChanges, find_lost_text, has_other_changes
@@ -44,7 +44,8 @@ def edit_database(mountpoint: StrPath, change: Change, *, dry_run: bool = False)
         new = _change_database_copy(Path(folder), change)
     if dry_run:
         return None
-    backup = save_backup(read_ipod_ids(mountpoint), current, is_automatic=True)
+    ipod_ids = read_ipod_ids(mountpoint)
+    backup = save_backup(ipod_ids, current, is_automatic=True)
     try:
         replace_database_files(mountpoint, new, current)
     except (IpodFileError, OSError) as error:
@@ -54,6 +55,7 @@ def edit_database(mountpoint: StrPath, change: Change, *, dry_run: bool = False)
             f"{error}. The iPod may already have the change. "
             f"What was on it before is backed up as {backup.name}"
         ) from error
+    delete_old_backups(ipod_ids)
     return backup
 
 

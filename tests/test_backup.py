@@ -1,5 +1,6 @@
 import errno
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,89 @@ def test_relative_data_home_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path
     monkeypatch.setenv("HOME", str(tmp_path))
     saved = backup.save_backup(["id"], OLD)
     assert saved.folder.parent == tmp_path / ".local/share/gonk/backups/id"
+
+
+# Deleting old backups
+
+
+def save_automatic_backups(ipod_id: str, count: int) -> list[str]:
+    """Save automatic backups of an iPod, and return their names, oldest first."""
+    ids = [ipod_id] if ipod_id else []
+    return [backup.save_backup(ids, OLD, is_automatic=True).name for _ in range(count)]
+
+
+def names_of_backups(ipod_id: str) -> list[str]:
+    """Return the names of an iPod's backups, oldest first."""
+    return [saved.name for saved in reversed(backup.list_backups([ipod_id]))]
+
+
+def test_old_automatic_backups_are_deleted() -> None:
+    """The newest 20 and the oldest stay, and so does everything that isn't gonk's to delete."""
+    by_user = backup.save_backup(["id"], OLD).name
+    automatic = save_automatic_backups("id", 23)
+    of_another_ipod = save_automatic_backups("another", 23)
+    backup.delete_old_backups(["id"])
+    assert names_of_backups("id") == [by_user, automatic[0], *automatic[-20:]]
+    assert names_of_backups("another") == of_another_ipod
+
+
+def test_21_automatic_backups_are_all_kept() -> None:
+    """They are the newest 20 and the oldest."""
+    automatic = save_automatic_backups("id", 21)
+    backup.delete_old_backups(["id"])
+    assert names_of_backups("id") == automatic
+
+
+def test_oldest_backup_that_is_kept_has_a_database() -> None:
+    """One without a database can't be restored, so it doesn't take the place of one that can."""
+    without_database = backup.save_backup(["id"], {"Play Counts": b"plays"}, is_automatic=True).name
+    automatic = save_automatic_backups("id", 23)
+    backup.delete_old_backups(["id"])
+    assert names_of_backups("id") == [without_database, automatic[0], *automatic[-20:]]
+
+
+def test_backups_without_an_id_are_kept() -> None:
+    """They could belong to different iPods. Those of iPods with an ID aren't deleted either."""
+    unidentified = save_automatic_backups("", 23)
+    of_another_ipod = save_automatic_backups("another", 23)
+    backup.delete_old_backups([])
+    assert names_of_backups("unidentified") == unidentified
+    assert names_of_backups("another") == of_another_ipod
+
+
+def test_restore_deletes_old_backups(ipod: Path) -> None:
+    """Only a restore that worked does, and the backup that can undo it is kept."""
+    main(["backup", str(ipod)])
+    put(ipod, NEW)
+    automatic = save_automatic_backups("0x000A27", 23)
+    main(["restore", str(ipod), "--dry-run"])
+    assert set(automatic) <= set(names_of_backups("0x000A27"))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Path, "replace", fail_on_call(1, Path.replace))
+        assert main(["restore", str(ipod)]) == 1
+    assert set(automatic) <= set(names_of_backups("0x000A27"))
+
+    assert main(["restore", str(ipod)]) == 0
+    _, oldest, *newest = names_of_backups("0x000A27")
+    assert (oldest, len(newest)) == (automatic[0], 20)
+    undo = backup.find_backup(["0x000A27"], newest[-1])
+    assert backup.load_backup_files(undo) == NEW
+
+
+def test_backup_that_cannot_be_deleted(
+    ipod: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The restore still counts as successful, and the other old backups are deleted."""
+    main(["backup", str(ipod)])
+    put(ipod, NEW)
+    automatic = save_automatic_backups("0x000A27", 23)
+    monkeypatch.setattr("shutil.rmtree", fail_on_call(1, shutil.rmtree))
+    assert main(["restore", str(ipod)]) == 0
+    # The newest of the old ones is deleted first.
+    assert f"Could not delete the old backup {automatic[3]}" in caplog.text
+    left = names_of_backups("0x000A27")
+    assert automatic[3] in left
+    assert not {automatic[1], automatic[2]} & set(left)
 
 
 # Restoring

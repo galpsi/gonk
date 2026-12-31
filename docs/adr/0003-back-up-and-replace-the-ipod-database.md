@@ -21,7 +21,9 @@ Back up on the computer, and treat the database, play counts and on-the-go playl
 - `gonk backup` refuses a database that is empty or isn't an iPod database, so that it can't become the newest backup. It doesn't notice every kind of damage.
 - A backup is made in a hidden folder, checked, and only then given its name. Checksums are compared again before it is restored.
 - gonk backs up the iPod before every change. These automatic backups are only restored by name. Otherwise, a second `gonk restore` would bring back the database that the first one replaced.
-- gonk never deletes a backup.
+- For each iPod, gonk keeps the newest 20 automatic backups and the oldest, which is the closest to how the iPod was before gonk changed it. Each has a full copy of the database, about 5 MB for 3,000 songs, so they would pile up. Backups without a database are small and can't be restored, so they don't count and stay.
+- Old backups are only deleted after a change has succeeded. If that fails, gonk warns, but the change still counts as successful.
+- gonk never deletes backups made with `gonk backup`, or those of iPods without an ID, because they could belong to different iPods.
 
 **Changing the database**
 1. Copy the database files and device information to a temporary folder. The music isn't needed.

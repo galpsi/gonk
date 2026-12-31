@@ -10,6 +10,7 @@ from conftest import add_tracks, writing_functions
 from helpers import ITUNES, files_in, playlist_file, snapshot
 
 from gonk import backup
+from gonk.device import read_ipod_ids
 from gonk.edit import EditError, edit_database
 from gonk.gpod import Database, DatabaseError, TrackChanges
 from gonk.gpod.raw import find_lost_text
@@ -142,6 +143,24 @@ def test_change_is_made_and_backed_up(library: Path) -> None:
     assert saved
     assert saved.is_automatic
     assert backup.load_backup_files(saved) == old
+
+
+def test_old_backups_are_deleted_after_a_change(
+    library: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dry run or a change that fails deletes nothing."""
+    monkeypatch.setattr(backup, "NEWEST_BACKUPS_KEPT", 1)
+    with (library / "iPod_Control/Device/SysInfo").open("a") as sysinfo:
+        sysinfo.write("\nFirewireGuid: 0x000A27\n")
+    ipod_ids = read_ipod_ids(library)
+    state = read_database_files(library)
+    first, *_ = [backup.save_backup(ipod_ids, state, is_automatic=True) for _ in range(3)]
+    edit_database(library, rename_first, dry_run=True)
+    with pytest.raises(EditError):
+        edit_database(library, lose_track)
+    assert len(backup.list_backups(ipod_ids)) == 3
+    newest = edit_database(library, rename_first)
+    assert backup.list_backups(ipod_ids) == [newest, first]
 
 
 def test_dry_run_only_reads(library: Path, data_home: Path) -> None:
