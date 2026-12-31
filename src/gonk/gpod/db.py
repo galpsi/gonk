@@ -5,9 +5,9 @@ Everything returned to callers is a copy, so it stays valid after the database i
 
 import os
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from ctypes import POINTER, byref, cast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any, Self
 
@@ -71,12 +71,18 @@ class NewTrack(Track):
 
 @dataclass(frozen=True)
 class Playlist:
-    """A copy of one playlist. The master playlist holds the whole library."""
+    """A copy of one playlist, with the `dbid`s of its tracks.
 
+    The master playlist holds the whole library.
+    """
+
+    # libgpod gives on-the-go playlists another ID each time, until the database is written.
+    playlist_id: int = field(compare=False)
     name: str
     is_master: bool
     is_smart: bool
-    tracks: tuple[Track, ...]
+    is_podcast: bool
+    track_ids: tuple[int, ...]
 
 
 class Database:
@@ -149,17 +155,21 @@ class Database:
         }
 
     def playlists(self) -> list[Playlist]:
-        """Return every playlist with its tracks, including the master playlist."""
-        tracks = self._tracks_by_address()
+        """Return every playlist, including the master playlist."""
         playlists = []
         for address in list_addresses(self._open_itdb().contents.playlists):
             playlist = cast(address, POINTER(Itdb_Playlist)).contents
             playlists.append(
                 Playlist(
+                    playlist_id=playlist.id,
                     name=copy_text(playlist.name),
                     is_master=playlist.type == MASTER_PLAYLIST_TYPE,
                     is_smart=bool(playlist.is_spl),
-                    tracks=tuple(tracks[member] for member in list_addresses(playlist.members)),
+                    is_podcast=bool(playlist.podcastflag),
+                    track_ids=tuple(
+                        cast(member, POINTER(Itdb_Track)).contents.dbid
+                        for member in list_addresses(playlist.members)
+                    ),
                 )
             )
         return playlists
@@ -232,6 +242,43 @@ class Database:
                 gpod.itdb_playlist_remove_track(playlist, cast(entry, POINTER(Itdb_Track)))
         for address in removed:
             gpod.itdb_track_remove(cast(address, POINTER(Itdb_Track)))
+
+    def create_playlist(self, name: str) -> int:
+        """Create an empty playlist after the others, and return its ID."""
+        gpod = load_libraries().gpod
+        playlist = gpod.itdb_playlist_new(name.encode(), False)
+        gpod.itdb_playlist_add(self._open_itdb(), playlist, -1)
+        return int(playlist.contents.id)
+
+    def add_to_playlist(self, playlist_id: int, track_ids: Iterable[int]) -> None:
+        """Add the tracks with these `dbid`s to the end of a playlist, in this order.
+
+        Raises `DatabaseError` if the playlist or a track doesn't exist, or if several playlists
+        have this ID.
+        """
+        gpod = load_libraries().gpod
+        playlist = self._find_playlist(playlist_id)
+        tracks = {}
+        for address in list_addresses(self._open_itdb().contents.tracks):
+            track = cast(address, POINTER(Itdb_Track))
+            tracks[track.contents.dbid] = track
+        for track_id in track_ids:
+            if track_id not in tracks:
+                raise DatabaseError("A track to put in a playlist isn't in the iPod database")
+            gpod.itdb_playlist_add_track(playlist, tracks[track_id], -1)
+
+    def _find_playlist(self, playlist_id: int) -> Any:
+        """Return a pointer to the only playlist with this ID, or raise `DatabaseError`."""
+        playlists = [
+            cast(address, POINTER(Itdb_Playlist))
+            for address in list_addresses(self._open_itdb().contents.playlists)
+        ]
+        matches = [playlist for playlist in playlists if playlist.contents.id == playlist_id]
+        if not matches:
+            raise DatabaseError("The playlist isn't in the iPod database")
+        if len(matches) > 1:
+            raise DatabaseError(f"The iPod database has {len(matches)} playlists with the same ID")
+        return matches[0]
 
     def write(self) -> None:
         """Write the database back to where it was opened. Raises `DatabaseError` if that fails.

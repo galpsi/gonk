@@ -98,6 +98,15 @@ uv run gonk rm /media/ipod --artist "Björk" --album "Homogenic"
 
 The whole text has to match what `gonk ls` shows, but upper and lower case, and spaces at the ends, don't matter. `Unknown artist`, `Unknown album` and `Untitled` only stand for missing tags, so they can't be searched for. Podcasts are left alone. This deletes the music files for good: `gonk restore` can't bring them back. For scripts, `--yes` skips the question.
 
+Add songs that are already on the iPod to a playlist. gonk creates the playlist if there is none with that name:
+
+```sh
+uv run gonk playlist add /media/ipod "Road trip" --artist "Portishead" --album "Dummy" --dry-run
+uv run gonk playlist add /media/ipod "Road trip" --artist "Portishead" --album "Dummy"
+```
+
+The options find songs in the same way as for `gonk rm`. The songs go at the end, sorted by artist, album, disc and track number, and those already in the playlist are skipped. gonk doesn't add to smart playlists or the podcast playlist.
+
 Save the iPod's database on your computer, and put it back if something goes wrong:
 
 ```sh

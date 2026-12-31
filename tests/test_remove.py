@@ -167,7 +167,7 @@ def test_playlists_stay_when_empty(ipod: Path) -> None:
     assert [len(playlist["members"]) for playlist in snapshot(ipod).playlists] == [6, 5, 1]
     remove(ipod, title="Only")
     with Database.open(ipod) as db:
-        assert [(playlist.name, len(playlist.tracks)) for playlist in db.playlists()] == [
+        assert [(playlist.name, len(playlist.track_ids)) for playlist in db.playlists()] == [
             ("TEST", 5),
             ("Favourites", 5),
             ("Short", 0),

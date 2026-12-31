@@ -18,7 +18,7 @@ def tags_for_ipod(mapping: TagMapping, tags: Tags) -> dict[str, Any]:
     """Return the tags that a file gets on the iPod, by the name of the `Track` field."""
     mapped = mapping.apply(tags)
     return {
-        **{field.replace(" ", "_"): _storable_text(value) for field, value in mapped.text.items()},
+        **{field.replace(" ", "_"): storable_text(value) for field, value in mapped.text.items()},
         "compilation": mapped.compilation,
         "year": mapped.year,
         "track_number": mapped.track_number,
@@ -63,6 +63,6 @@ def is_same_length(length_ms: int, other_ms: int) -> bool:
     return abs(length_ms - other_ms) <= SAME_LENGTH_MS
 
 
-def _storable_text(text: str) -> str:
+def storable_text(text: str) -> str:
     """Return text as the database can hold it. A file name can have bytes that aren't text."""
     return text.encode("utf-8", errors="replace").decode().split("\0")[0]

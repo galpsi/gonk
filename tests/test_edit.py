@@ -2,6 +2,7 @@ import errno
 import os
 import shutil
 from ctypes import POINTER, c_char_p, c_uint32, c_void_p, cast
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from helpers import ITUNES, files_in, playlist_file, snapshot
 from gonk import backup
 from gonk.device import read_ipod_ids
 from gonk.edit import EditError, edit_database
-from gonk.gpod import Database, DatabaseError, TrackChanges
+from gonk.gpod import Database, DatabaseError, PlaylistAddition, TrackChanges
 from gonk.gpod.raw import find_lost_text
 from gonk.gpod.structs import (
     Itdb_Chapterdata,
@@ -351,6 +352,109 @@ def edit_instead_of_adding(db: Database) -> TrackChanges:
     return TrackChanges(added=rename_first(db).edited)
 
 
+def test_adding_to_a_playlist(library: Path) -> None:
+    """The tracks go at the end, in the order given. The other playlists stay the same."""
+
+    def change(db: Database) -> TrackChanges:
+        """Add both songs to Favourites again, the last one first."""
+        return add_to_favourites(db, [track.dbid for track in tracks_in(db)[1::-1]])
+
+    before = snapshot(library)
+    one, book = list(before.tracks)[:2]
+    edit_database(library, change)
+    after = snapshot(library)
+    assert after.playlists[1]["members"] == [one, book, book, one]
+    assert after.playlists[1] | {"members": [one, book]} == before.playlists[1]
+    assert after.tracks == before.tracks
+    assert [*after.playlists[:1], *after.playlists[2:]] == [
+        *before.playlists[:1],
+        *before.playlists[2:],
+    ]
+
+
+def test_new_playlist(library: Path) -> None:
+    """It comes after the others, which stay the same, even if one has the same tracks."""
+    before = snapshot(library)
+    favourites = before.playlists[1]["members"]
+    edit_database(library, lambda db: create_road_trip(db, favourites))
+    after = snapshot(library)
+    assert after.tracks == before.tracks
+    assert after.playlists[:-1] == before.playlists
+    new = after.playlists[-1]
+    assert (new["name"], new["members"], new["is_spl"]) == ("Road trip", favourites, 0)
+
+
+def add_to_favourites(db: Database, track_ids: list[int]) -> TrackChanges:
+    """Add tracks to Favourites, and say so."""
+    playlist_id = db.playlists()[1].playlist_id
+    db.add_to_playlist(playlist_id, track_ids)
+    addition = PlaylistAddition(playlist_id, tuple(track_ids))
+    return TrackChanges(added_to_playlist=addition)
+
+
+def create_road_trip(db: Database, track_ids: list[int]) -> TrackChanges:
+    """Create a playlist with some tracks, and say so."""
+    playlist_id = db.create_playlist("Road trip")
+    db.add_to_playlist(playlist_id, track_ids)
+    addition = PlaylistAddition(playlist_id, tuple(track_ids))
+    return TrackChanges(added_to_playlist=addition)
+
+
+def add_to_playlist_unannounced(db: Database) -> TrackChanges:
+    """Add a track to a playlist without saying so."""
+    add_to_favourites(db, [tracks_in(db)[0].dbid])
+    return NO_CHANGES
+
+
+def create_playlist_unannounced(db: Database) -> TrackChanges:
+    """Create a playlist without saying so."""
+    db.create_playlist("Road trip")
+    return NO_CHANGES
+
+
+def add_to_two_playlists(db: Database) -> TrackChanges:
+    """Add a track to two playlists, but only mention one."""
+    track_id = tracks_in(db)[0].dbid
+    db.add_to_playlist(db.playlists()[-1].playlist_id, [track_id])
+    return add_to_favourites(db, [track_id])
+
+
+def add_another_track(db: Database) -> TrackChanges:
+    """Add another track to a playlist than the one that is mentioned."""
+    one, book = (track.dbid for track in tracks_in(db)[:2])
+    changes = add_to_favourites(db, [one])
+    assert changes.added_to_playlist
+    return TrackChanges(added_to_playlist=replace(changes.added_to_playlist, track_ids=(book,)))
+
+
+def reorder_playlist(db: Database) -> TrackChanges:
+    """Move the first track of a playlist, along with adding one."""
+    gpod, _ = writing_functions()
+    one = tracks_in(db)[0]
+    favourites = playlists_in(db)[1]
+    gpod.itdb_playlist_remove_track(favourites, one)
+    gpod.itdb_playlist_add_track(favourites, one, -1)
+    return add_to_favourites(db, [one.dbid])
+
+
+def rename_playlist(db: Database) -> TrackChanges:
+    """Rename a playlist, along with adding a track to it."""
+    _, glib = writing_functions()
+    favourites = playlists_in(db)[1]
+    glib.g_free(favourites.name)
+    favourites.name = glib.g_strdup(b"Renamed")
+    return add_to_favourites(db, [tracks_in(db)[0].dbid])
+
+
+def add_to_new_playlist_twice(db: Database) -> TrackChanges:
+    """Create a playlist with one more track than is mentioned."""
+    track_id = tracks_in(db)[0].dbid
+    changes = create_road_trip(db, [track_id])
+    assert changes.added_to_playlist
+    db.add_to_playlist(changes.added_to_playlist.playlist_id, [track_id])
+    return changes
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -367,6 +471,13 @@ def edit_instead_of_adding(db: Database) -> TrackChanges:
         lose_chapter,
         change_unknown_chapter_value,
         lose_playlist_entry,
+        add_to_playlist_unannounced,
+        create_playlist_unannounced,
+        add_to_two_playlists,
+        add_another_track,
+        reorder_playlist,
+        rename_playlist,
+        add_to_new_playlist_twice,
     ],
 )
 def test_changes_to_anything_else_are_refused(library: Path, change: Any) -> None:

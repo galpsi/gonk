@@ -48,6 +48,10 @@ def load_libraries() -> Libraries:
     gpod.itdb_free.restype = None
     gpod.itdb_playlist_mpl.argtypes = [POINTER(Itdb_iTunesDB)]
     gpod.itdb_playlist_mpl.restype = POINTER(Itdb_Playlist)
+    gpod.itdb_playlist_new.argtypes = [c_char_p, c_int]
+    gpod.itdb_playlist_new.restype = POINTER(Itdb_Playlist)
+    gpod.itdb_playlist_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Playlist), c_int32]
+    gpod.itdb_playlist_add.restype = None
     gpod.itdb_playlist_add_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track), c_int32]
     gpod.itdb_playlist_add_track.restype = None
     gpod.itdb_playlist_remove_track.argtypes = [POINTER(Itdb_Playlist), POINTER(Itdb_Track)]

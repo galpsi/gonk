@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Iterator
-from ctypes import CDLL, POINTER, c_char_p, c_int, c_int32
+from ctypes import CDLL, POINTER, c_char_p, c_int
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +10,7 @@ import pytest
 
 from gonk.gpod import _lib
 from gonk.gpod._lib import load_libraries
-from gonk.gpod.structs import GError, Itdb_iTunesDB, Itdb_Playlist
+from gonk.gpod.structs import GError
 
 MINI_2G_MODEL = b"M9800"
 
@@ -20,10 +20,6 @@ def writing_functions() -> tuple[CDLL, CDLL]:
     gpod, glib = load_libraries()
     gpod.itdb_init_ipod.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(POINTER(GError))]
     gpod.itdb_init_ipod.restype = c_int
-    gpod.itdb_playlist_new.argtypes = [c_char_p, c_int]
-    gpod.itdb_playlist_new.restype = POINTER(Itdb_Playlist)
-    gpod.itdb_playlist_add.argtypes = [POINTER(Itdb_iTunesDB), POINTER(Itdb_Playlist), c_int32]
-    gpod.itdb_playlist_add.restype = None
     return gpod, glib
 
 
