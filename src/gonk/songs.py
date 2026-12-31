@@ -10,6 +10,9 @@ from gonk.tags import Tags
 # Encoders add a little silence, so the same song can differ slightly in length.
 SAME_LENGTH_MS = 2000
 
+# Some mappings write "?" if a tag is missing.
+MISSING_TEXTS = {"", "?"}
+
 
 def tags_for_ipod(mapping: TagMapping, tags: Tags) -> dict[str, Any]:
     """Return the tags that a file gets on the iPod, by the name of the `Track` field."""
@@ -28,8 +31,7 @@ def tags_for_ipod(mapping: TagMapping, tags: Tags) -> dict[str, Any]:
 def is_same_song(track: Track, other: Track, size_is_known: bool) -> bool:
     """Return whether two tracks look like the same song."""
     # Without tags, unrelated songs can share a title such as "01", which is the file name.
-    # A missing tag is empty, or "?" with some mappings.
-    has_tags = not {comparable_text(track.artist), comparable_text(track.album)} <= {"", "?"}
+    has_tags = not {comparable_text(track.artist), comparable_text(track.album)} <= MISSING_TEXTS
     if not has_tags and not (size_is_known and track.size_bytes == other.size_bytes):
         return False
     return (

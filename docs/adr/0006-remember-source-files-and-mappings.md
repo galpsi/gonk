@@ -24,9 +24,12 @@ Use option 3: one JSON file for each iPod, `~/.local/share/gonk/ipods/<iPod ID>.
 2. Otherwise, compare the given files with the song by title, artist, album, disc, track number and length. Upper and lower case don't count, because they often change when tags are corrected. Neither do spaces at the ends of texts, because scripts such as `%title% [(%track artist%)]` leave one that nobody can see. No disc number is the same as disc 1, because Picard numbers the disc of an album with only one, and other programs may not. gonk tries the current mapping, `--old-map`, every remembered mapping, and the default one.
 3. Otherwise, use the recorded file from elsewhere.
 
-A recorded file only counts if its length is within 0.1 seconds of what it was, because another song can be saved under the same name. The length can't be compared exactly: some MP3s don't say how long they are, so tags added at their end count as a little more music. If more than one file fits a song, or a file fits more than one song, the song stays the same. A wrong match would give it the tags of another song.
+A recorded file only counts if its length is within 0.1 seconds of what it was, because another song can be saved under the same name. The length can't be compared exactly: some MP3s don't say how long they are, so tags added at their end count as a little more music. A wrong match would give a song the tags of another one, so it stays the same if several files fit it and would give it different tags, or if one file fits songs that have different tags on the iPod.
+
+If all of them have the same tags, it doesn't matter which file a song gets now, but it can later: different songs can have the same tags by mistake, until someone corrects them. gonk therefore takes the file that is closest in length, and then in size. Songs only share a file if they are equally close to it, within 0.1 seconds.
 
 **Changing the tags**
+- A song without a known file gets the sort artist of the updated songs by the same artist, if they all have the same one. Compilations are left out, because theirs can be "Various Artists". The iPod sorts by it, so it would otherwise list the artist twice. Nothing else about the song changes.
 - Only the fields that a mapping fills in can change. The check in [ADR 0003](0003-back-up-and-replace-the-ipod-database.md) stops if anything else about a song is different.
 - Matches are recorded before the tags change, because they stay right if the change fails.
 

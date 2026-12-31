@@ -1,7 +1,7 @@
 """Find the music file that each song on an iPod came from.
 
-A wrong match would give a song the tags of another one, so a song without exactly one matching file
-is left out.
+A wrong match would give a song the tags of another one, so a song is left out if it has no matching
+file, or several that would give it different tags.
 """
 
 import os
@@ -13,7 +13,7 @@ from typing import Any
 from gonk.audio import AudioError, read_audio
 from gonk.convert import ConvertError, read_original
 from gonk.errors import GonkError
-from gonk.gpod import Track
+from gonk.gpod import TAG_FIELDS, Track
 from gonk.mapping import TagMapping
 from gonk.songs import comparable_name, is_same_song, tags_for_ipod
 from gonk.source_record import Source
@@ -45,7 +45,7 @@ class Matches:
     """The result of matching.
 
     - `files`: the music file of each song that has one, by `dbid`.
-    - `unclear`: songs that match more than one file, or share their file with another song.
+    - `unclear`: songs that match files with different tags, or share a file with a different song.
     - `unmatched`: songs that no file was found for.
     - `unreadable`: what is wrong with each given file that couldn't be read.
     """
@@ -102,8 +102,8 @@ def match_songs(
     came from last time. The first of these that works is used for a song:
 
     1. Its recorded file, if the user gave that file.
-    2. The only given file whose tags match the song. Each of the `mappings` is tried, because the
-       song may have been added with any of them.
+    2. The given file whose tags match the song. Each of the `mappings` is tried, because the song
+       may have been added with any of them. If several files match, they must give the same tags.
     3. Its recorded file, even though the user didn't give it.
 
     `progress` is called after reading each file.
@@ -209,29 +209,65 @@ def _match_by_tags(
         song_ids_by_name[name].append(song_id)
 
     files_by_song_id: dict[int, list[SongFile]] = defaultdict(list)
-    unclear_ids: set[int] = set()
+    matched_ids: set[int] = set()
+    conflicting_ids: set[int] = set()
     for file in files:
-        matching_song_ids: set[int] = set()
+        matching_songs: dict[int, Track] = {}
         for mapping in mappings:
             tags = tags_for_ipod(mapping, file.tags)
             name = comparable_name(tags["title"], tags["artist"], tags["album"])
-            matching_song_ids.update(
-                song_id
-                for song_id in song_ids_by_name.get(name, [])
-                if _song_fits_file(songs[song_id], file, tags)
-            )
-        for song_id in matching_song_ids:
-            files_by_song_id[song_id].append(file)
-        if len(matching_song_ids) > 1:
-            unclear_ids |= matching_song_ids
+            for song_id in song_ids_by_name.get(name, []):
+                if _song_fits_file(songs[song_id], file, tags):
+                    matching_songs[song_id] = songs[song_id]
+        matched_ids |= matching_songs.keys()
+        if _songs_have_same_tags(matching_songs.values()):
+            for song_id in _closest_songs(matching_songs, file):
+                files_by_song_id[song_id].append(file)
+        else:
+            conflicting_ids |= matching_songs.keys()
 
-    only_file_by_song_id = {}
-    for song_id, matching_files in files_by_song_id.items():
-        if len(matching_files) > 1:
-            unclear_ids.add(song_id)
-        elif song_id not in unclear_ids:
-            only_file_by_song_id[song_id] = matching_files[0]
-    return only_file_by_song_id, unclear_ids
+    file_by_song_id = {
+        song_id: _closest_file(songs[song_id], matching_files)
+        for song_id, matching_files in files_by_song_id.items()
+        if song_id not in conflicting_ids and _files_give_same_tags(matching_files, mappings)
+    }
+    return file_by_song_id, matched_ids - file_by_song_id.keys()
+
+
+def _songs_have_same_tags(songs: Iterable[Track]) -> bool:
+    """Return whether songs have the same tags on the iPod."""
+    return len({tuple(getattr(song, name) for name in TAG_FIELDS) for song in songs}) == 1
+
+
+def _files_give_same_tags(files: list[SongFile], mappings: Collection[TagMapping]) -> bool:
+    """Return whether it doesn't matter for a song's tags which of these files it gets."""
+    return all(
+        tags_for_ipod(mapping, file.tags) == tags_for_ipod(mapping, files[0].tags)
+        for mapping in mappings
+        for file in files[1:]
+    )
+
+
+def _closest_songs(songs: Mapping[int, Track], file: SongFile) -> list[int]:
+    """Return the songs that are closest to a file in length. Copies of a song are equally close.
+
+    Different songs can have the same tags by mistake. If the tags are corrected later, each song
+    should get those of its own file.
+    """
+    differences = {song_id: abs(song.length_ms - file.length_ms) for song_id, song in songs.items()}
+    furthest = min(differences.values()) + SAME_RECORDED_LENGTH_MS
+    return [song_id for song_id, difference in differences.items() if difference <= furthest]
+
+
+def _closest_file(song: Track, files: list[SongFile]) -> SongFile:
+    """Return the file that is closest to a song in length, and then in size."""
+    return min(
+        files,
+        key=lambda file: (
+            abs(file.length_ms - song.length_ms),
+            abs((file.size_bytes or 0) - song.size_bytes),
+        ),
+    )
 
 
 def _song_fits_file(song: Track, file: SongFile, tags: dict[str, Any]) -> bool:

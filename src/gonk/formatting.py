@@ -117,19 +117,26 @@ def format_updated(result: Updated, *, verbose: bool = False) -> str:
 
     The songs that weren't updated come last, where a long list of changes can't hide them.
     """
+    has_changes = bool(result.songs or result.songs_with_new_sort_artist)
+    lines = []
     if result.songs:
         action = "Updated" if result.backup else "Would update"
-        lines = [f"{action} {_track_count(len(result.songs))}:"]
+        lines.append(f"{action} {_track_count(len(result.songs))}:")
         for song in result.songs:
             lines += _format_updated_song(song)
-    else:
-        lines = ["No tags to change. The iPod was not changed."]
+    if result.songs_with_new_sort_artist:
+        count = _track_count(len(result.songs_with_new_sort_artist))
+        lines.append(f"New sort artist, so that the iPod doesn't list an artist twice: {count}")
+        for song in result.songs_with_new_sort_artist:
+            lines += _format_updated_song(song)
+    if not has_changes:
+        lines.append("No tags to change. The iPod was not changed.")
     lines += _format_songs_not_updated(result.matches, verbose)
     if result.not_recorded:
         lines.append(f"gonk can't use its record of source files: {printable(result.not_recorded)}")
     if result.playlist_files_not_kept:
         lines.append(_format_playlist_files_not_kept(result.playlist_files_not_kept))
-    if result.songs and not result.backup:
+    if has_changes and not result.backup:
         lines.append("Nothing was changed.")
     return "\n".join(lines)
 

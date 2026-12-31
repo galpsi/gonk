@@ -121,10 +121,28 @@ def test_every_mapping_is_tried(tmp_path: Path) -> None:
 
 
 def test_two_files_for_one_song(tmp_path: Path) -> None:
-    """gonk doesn't guess which file is the right one."""
-    files = [make_song(tmp_path / "1.m4a"), make_song(tmp_path / "2.m4a")]
+    """gonk doesn't guess which file is the right one if they would give different tags."""
+    files = [make_song(tmp_path / "1.m4a"), make_song(tmp_path / "2.m4a", genre="Pop")]
     result = match({1: JOGA}, files)
     assert (result.files, result.unclear, result.unmatched) == ({}, [JOGA], [])
+
+
+def test_files_with_the_same_tags(tmp_path: Path) -> None:
+    """Either file gives the right tags, so each song gets the one that is closest in length."""
+    longer = make_song(tmp_path / "1.m4a", seconds=306)
+    shorter = make_song(tmp_path / "2.m4a", seconds=305)
+    songs = {1: JOGA, 2: replace(JOGA, length_ms=306_000)}
+    result = match(songs, [longer, shorter])
+    assert paths_in(result) == {1: shorter, 2: longer}
+    assert result.unclear == []
+
+
+def test_same_song_twice(tmp_path: Path) -> None:
+    """Both songs have the same tags on the iPod, so they can share a file."""
+    path = make_song(tmp_path / "1.m4a", genre="Pop")
+    assert paths_in(match({1: JOGA, 2: JOGA}, [path])) == {1: path, 2: path}
+    other = replace(JOGA, year=2017)
+    assert match({1: JOGA, 2: other}, [path]).unclear == [JOGA, other]
 
 
 def test_two_songs_for_one_file(tmp_path: Path) -> None:
@@ -133,6 +151,26 @@ def test_two_songs_for_one_file(tmp_path: Path) -> None:
     first = make_song(tmp_path / "1.m4a")
     result = match_songs({1: JOGA, 2: dated}, {}, [first], [PLAIN, YEAR_FIRST])
     assert (result.files, result.unclear) == ({}, [JOGA, dated])
+
+
+def test_file_that_fits_different_songs(tmp_path: Path) -> None:
+    """Neither song gets a file, even if one of them also matches a file of its own."""
+    for_both = make_song(tmp_path / "1.m4a", seconds=306, genre="Pop")
+    for_one = make_song(tmp_path / "2.m4a", seconds=304, genre="Rock")
+    songs = {1: JOGA, 2: replace(JOGA, length_ms=307_000, year=2017)}
+    result = match(songs, [for_both, for_one])
+    assert (result.files, result.unclear) == ({}, list(songs.values()))
+
+
+def test_different_songs_with_the_same_tags(tmp_path: Path) -> None:
+    """A wrong file would be remembered, and give the song wrong tags once they are corrected."""
+    file = make_song(tmp_path / "1.m4a", seconds=305)
+    other = replace(JOGA, length_ms=306_500)
+    result = match({1: JOGA, 2: other}, [file])
+    assert (paths_in(result), result.unclear) == ({1: file}, [other])
+    other_file = make_song(tmp_path / "other.m4a", seconds=306)
+    result = match({1: JOGA, 2: other}, [file], recorded={2: Source(other_file, 306_000)})
+    assert paths_in(result) == {1: file, 2: other_file}
 
 
 def test_same_file_twice(tmp_path: Path) -> None:
@@ -184,7 +222,8 @@ def test_given_file_before_a_recorded_one(tmp_path: Path) -> None:
 
 def test_recorded_file_if_the_given_ones_are_unclear(tmp_path: Path) -> None:
     """The recorded file is still a sure match."""
-    old, *new = (make_song(tmp_path / f"{number}.m4a") for number in range(3))
+    old, first = make_song(tmp_path / "0.m4a"), make_song(tmp_path / "1.m4a")
+    new = [first, make_song(tmp_path / "2.m4a", genre="Pop")]
     result = match({1: JOGA}, new, recorded={1: recorded(old)})
     assert (paths_in(result), result.unclear) == ({1: old}, [])
 

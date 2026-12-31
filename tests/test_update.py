@@ -21,6 +21,7 @@ from gonk.update import UpdateError, update_songs
 
 IDS = ["0x000A27"]
 PLAIN = TagMapping({})
+NEW_SORT_ARTIST = "New sort artist, so that the iPod doesn't list an artist twice: 1 track\n"
 YEAR_FIRST = "album=[$year(%date%): ]%album%"
 
 
@@ -251,11 +252,95 @@ def test_updating_one_album(ipod: Path, music: Path, capsys: pytest.CaptureFixtu
 
 def test_unclear_songs(ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """They are named, and stay the same."""
-    shutil.copy(music / "Roads.m4a", music / "copy.m4a")
+    shutil.copy(music / "Roads.m4a", music / "other.m4a")
+    change_tag(music / "other.m4a", date="2014")
     before = files_in(ipod)
     assert main(["update", str(ipod), str(music), "--map", "genre=New"]) == 0
     assert "music file matches: 1 track\n  Portishead - Dummy" in capsys.readouterr().out
     assert files_in(ipod) == before
+
+
+def test_artist_stays_together(ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The iPod lists an artist twice if the songs have different sort artists."""
+    unknown = {"title": "Glory Box", "artist": "Portishead", "sort_artist": "?", "genre": "?"}
+    other_artist = {"title": "Hunter", "artist": "Björk", "sort_artist": "?"}
+    add_tracks(ipod, [unknown, other_artist], "More")
+    command = ["update", str(ipod), str(music), "--map", "sort artist=$upper(%artist%)"]
+    before = snapshot(ipod)
+    change = "  Portishead - Unknown album - Glory Box\n    Sort artist: ? → PORTISHEAD\n"
+    main([*command, "--dry-run"])
+    output = capsys.readouterr().out
+    assert NEW_SORT_ARTIST + change in output
+    assert "find the music file: 2 tracks" in output
+    assert snapshot(ipod) == before
+    main(command)
+    output = capsys.readouterr().out
+    assert NEW_SORT_ARTIST + change in output
+    after = snapshot(ipod).tracks
+    changed = {
+        track["title"]: {name for name in track if track[name] != before.tracks[track_id][name]}
+        for track_id, track in after.items()
+        if track["mediatype"] != 4
+    }
+    assert changed == {"Roads": {"sort_artist"}, "Glory Box": {"sort_artist"}, "Hunter": set()}
+
+
+def test_artist_that_was_split_before(
+    ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It's put back together even if the songs with a music file already have the right tags."""
+    add_tracks(ipod, [{"title": "Glory Box", "artist": "Portishead", "sort_artist": "?"}], "More")
+    main(["update", str(ipod), str(music)])
+    output = capsys.readouterr().out
+    assert output.startswith(NEW_SORT_ARTIST)
+    assert "Sort artist: ? → (empty)" in output
+    assert "To undo this" in output
+
+
+def sort_artist_after_update(ipod: Path, music: Path, script: str, **tags: Any) -> str:
+    """Add a song without a music file, update the others, and return its sort artist."""
+    add_tracks(ipod, [{"title": "Glory Box", "artist": "Portishead", **tags}], "More")
+    update_songs(ipod, [str(music)], TagMapping({"sort artist": script}))
+    with Database.open(ipod) as db:
+        [song] = [track for track in db.tracks() if track.title == "Glory Box"]
+    return song.sort_artist
+
+
+@pytest.mark.parametrize("artist", ["", "?"])
+def test_songs_without_an_artist_are_not_related(ipod: Path, music: Path, artist: str) -> None:
+    """They can be by anyone, so they don't get each other's sort artist."""
+    rename_song(ipod, artist=artist)
+    change_tag(music / "Roads.m4a", artist=artist)
+    assert sort_artist_after_update(ipod, music, "New", artist=artist, sort_artist="Old") == "Old"
+
+
+def test_compilations_do_not_decide_the_sort_artist(ipod: Path, music: Path) -> None:
+    """Their sort artist can be "Various Artists", which doesn't suit the artist's own albums."""
+    mapping = TagMapping({"sort artist": "Various", "compilation": "1"})
+    add_tracks(ipod, [{"title": "Glory Box", "artist": "Portishead", "sort_artist": "P"}], "More")
+    assert update_songs(ipod, [str(music)], mapping).songs_with_new_sort_artist == []
+
+
+def test_compilations_keep_their_sort_artist(ipod: Path, music: Path) -> None:
+    """A song on a compilation stays with the rest of it, not with the artist's own albums."""
+    tags = {"artist": "Portishead", "sort_artist": "Various", "compilation": True}
+    assert sort_artist_after_update(ipod, music, "New", **tags) == "Various"
+
+
+def test_artist_with_other_capital_letters(ipod: Path, music: Path) -> None:
+    """The case and spaces of a name can be corrected in the files of only some songs."""
+    tags = {"artist": "portishead ", "sort_artist": "?"}
+    assert sort_artist_after_update(ipod, music, "New", **tags) == "New"
+
+
+def test_artist_with_several_sort_artists(ipod: Path, music: Path) -> None:
+    """gonk doesn't guess which one is right for a song without a music file."""
+    add_tracks(ipod, [{"title": "Glory Box", "artist": "Portishead", "sort_artist": "?"}], "More")
+    main(["add", str(ipod), make_song(music, "Numb", artist="Portishead")])
+    mapping = TagMapping({"sort artist": "%title%"})
+    result = update_songs(ipod, [str(music)], mapping)
+    assert len(result.songs) == 2
+    assert result.songs_with_new_sort_artist == []
 
 
 def test_songs_that_changed_meanwhile(
