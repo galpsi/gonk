@@ -109,6 +109,7 @@ def restore(mountpoint: StrPath, name: str | None = None, *, dry_run: bool = Fal
         if previous:
             message += f". What was on the iPod is backed up as {previous.name}"
         raise OperationError(message) from error
+    backup.delete_old_backups(ipod_ids)
     return Restored(chosen, True, previous)
 
 

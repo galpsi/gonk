@@ -5,6 +5,7 @@ ADR 0003 explains the design.
 
 import hashlib
 import json
+import logging
 import shutil
 import tempfile
 import time
@@ -17,6 +18,9 @@ from gonk.folders import gonk_folder
 from gonk.ipod_files import DATABASE, SIDE_FILES, State, sync_folder, write_checked
 
 DATABASE_START = b"mhbd"
+NEWEST_BACKUPS_KEPT = 20
+
+logger = logging.getLogger(__name__)
 
 
 class BackupError(GonkError):
@@ -96,6 +100,25 @@ def list_backups(ipod_ids: list[str]) -> list[Backup]:
                 )
             )
     return sorted(backups, key=lambda backup: backup.created, reverse=True)
+
+
+def delete_old_backups(ipod_ids: list[str]) -> None:
+    """Delete an iPod's automatic backups, except the newest 20 and the oldest.
+
+    The oldest is the closest to how the iPod was before gonk changed it. If a backup can't be
+    deleted, this only logs a warning, because the iPod has been changed successfully by then.
+    """
+    # Without an ID, the backups could belong to different iPods.
+    if not ipod_ids:
+        return
+    automatic_backups = [
+        backup for backup in list_backups(ipod_ids) if backup.is_automatic and backup.has_database
+    ]
+    for backup in automatic_backups[NEWEST_BACKUPS_KEPT:-1]:
+        try:
+            shutil.rmtree(backup.folder)
+        except OSError as error:
+            logger.warning("Could not delete the old backup %s: %s", backup.name, error.strerror)
 
 
 def find_backup(ipod_ids: list[str], name: str | None) -> Backup:
