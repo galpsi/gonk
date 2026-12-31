@@ -10,7 +10,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from gonk.audio import AudioError, read_audio
+from gonk.audio import AudioError, read_length_ms
 from gonk.convert import ConvertError, read_original
 from gonk.errors import GonkError
 from gonk.gpod import TAG_FIELDS, Track
@@ -20,7 +20,7 @@ from gonk.source_record import Source
 from gonk.tags import TagError, Tags, read_tags
 from gonk.types import Progress
 
-MUSIC_SUFFIXES = (".flac", ".mp3", ".m4a", ".ogg", ".oga", ".opus")
+MUSIC_SUFFIXES = (".flac", ".mp3", ".m4a", ".m4b", ".ogg", ".oga", ".opus")
 
 # Some MP3s don't say how long they are, so tags at their end count as a little more music.
 SAME_RECORDED_LENGTH_MS = 100
@@ -194,8 +194,7 @@ def _read_music_file(path: str) -> SongFile:
     tags = read_tags(path)
     if original := read_original(path):
         return SongFile(path, tags, original.length_ms, None)
-    audio = read_audio(path)
-    return SongFile(path, tags, audio.length_ms, audio.size_bytes)
+    return SongFile(path, tags, read_length_ms(path), os.path.getsize(path))
 
 
 def _match_by_tags(

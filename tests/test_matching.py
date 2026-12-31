@@ -265,6 +265,16 @@ def test_songs_without_tags(tmp_path: Path) -> None:
     assert match_songs({1: song}, {}, [str(path)], [only_a_space]).unmatched
 
 
+@pytest.mark.parametrize("options", [{"has_video": True}, {"aac_type": 5}, {"sample_rate": 96000}])
+def test_files_that_gonk_cannot_add(tmp_path: Path, options: dict[str, Any]) -> None:
+    """Another program may have added them, such as an audiobook with pictures for its chapters."""
+    path = make_m4a(tmp_path / "Chapter 1.m4b", seconds=305, **options)
+    audio = EasyMP4(path)
+    audio.update({"title": "Jóga", "artist": "Björk", "album": "Homogenic", "tracknumber": "2"})
+    audio.save()
+    assert match({1: JOGA}, [str(path)]).files
+
+
 def test_converted_songs_have_another_size(tmp_path: Path) -> None:
     """The size of a FLAC file says nothing about the song that was made from it."""
     path = make_flac(tmp_path / "01.flac")
@@ -303,6 +313,7 @@ def test_music_in_folders_is_listed(tmp_path: Path) -> None:
         "b/2.FLAC",
         "b/1.mp3",
         "c/5.oga",
+        "c/6.M4B",
         "a/3.opus",
         "a/cover.jpg",
         "a/._3.opus",
@@ -321,6 +332,7 @@ def test_music_in_folders_is_listed(tmp_path: Path) -> None:
         "b/1.mp3",
         "b/2.FLAC",
         "c/5.oga",
+        "c/6.M4B",
         "a/cover.jpg",
     ]
 

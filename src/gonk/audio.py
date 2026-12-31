@@ -80,6 +80,19 @@ def read_audio(path: StrPath) -> AudioDetails:
     )
 
 
+def read_length_ms(path: StrPath) -> int:
+    """Read how long a music file is, even if gonk can't add it. Raises `AudioError` if it can't."""
+    try:
+        audio = mutagen.File(path)
+    except Exception as error:
+        # Damaged files can make mutagen raise almost anything, not only MutagenError.
+        raise AudioError(f"Could not read the file: {error}") from error
+    if audio is None or audio.info.length <= 0:
+        raise AudioError("The file has no audio, or doesn't say how long it is")
+    length_ms: int = round(audio.info.length * 1000)
+    return length_ms
+
+
 def _has_video(path: StrPath) -> bool:
     """Return whether an MP4 file has a video track. mutagen only describes the audio."""
     with open(path, "rb") as file:

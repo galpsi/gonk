@@ -27,6 +27,6 @@ The tag rows come from comparing gonk with a 4th gen iPod synced by foo_dop: 3,0
 | Sort artist, sort album artist and sort composer | left blank when they are the same as the main field |
 | Sound Check and gapless playback | fills in the volume and the silence around each track |
 | Cover images | [can add them](https://wiki.yuo.be/dop:config:ipod_features) to iPods that show them, from an image file or from the song itself. The 3rd gen, 4th gen and Mini can't show them |
-| Audiobooks (M4B) | adds them as audiobooks. gonk refuses them |
+| Audiobooks (M4B) | adds them as audiobooks. `gonk add` refuses them, but `gonk update` can update the tags of those already on the iPod |
 | Orphaned music files (on the iPod, but not in its database) | [adds them back](https://wiki.yuo.be/dop:start) with "Recover orphaned files". `gonk rm` prints the files it may have left, but can't find older ones |
 | Using foo_dop's record of source files (`dopdb`) | says which file each track came from. gonk doesn't read or update it, and it is untested whether foo_dop can sync an iPod after gonk has changed it |

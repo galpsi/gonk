@@ -87,7 +87,7 @@ uv run gonk update /media/ipod ~/Music --dry-run
 uv run gonk update /media/ipod ~/Music
 ```
 
-gonk looks for the file of each song in the folders you give, and remembers it. After that, `gonk update /media/ipod` is enough. gonk prints how many songs change and groups the changes they have in common, and `--verbose` lists every song. Songs without a clear match keep their tags. Only their sort artist can change, to that of the artist's other songs, so that the iPod doesn't list the artist twice. Podcasts stay the same too. If another program added your songs with a mapping of its own, give its scripts once, with `--old-map 'album=%date% %album%'`. The record of files and mappings is kept in `~/.local/share/gonk/ipods` ([ADR 0006](docs/adr/0006-remember-source-files-and-mappings.md)).
+gonk looks for the file of each song in the folders you give, and remembers it. After that, `gonk update /media/ipod` is enough. gonk prints how many songs change and groups the changes they have in common, and `--verbose` lists every song. Songs without a clear match keep their tags. Only their sort artist can change, to that of the artist's other songs, so that the iPod doesn't list the artist twice. Podcasts stay the same too. Audiobooks (M4B) are updated like songs, although `gonk add` can't add them yet. If another program added your songs with a mapping of its own, give its scripts once, with `--old-map 'album=%date% %album%'`. The record of files and mappings is kept in `~/.local/share/gonk/ipods` ([ADR 0006](docs/adr/0006-remember-source-files-and-mappings.md)).
 
 Remove songs by artist, album or title. gonk lists the songs that match every option, and asks before it removes them:
 
