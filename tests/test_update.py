@@ -97,6 +97,19 @@ def test_only_tags_change(ipod: Path, music: Path) -> None:
     assert result.backup
 
 
+def test_audiobook_stays_an_audiobook(fake_ipod: Path, tmp_path: Path) -> None:
+    """Only its tags change, so the iPod still remembers where the user stopped listening."""
+    (fake_ipod / "iPod_Control/Device/SysInfo").write_text("ModelNumStr: M9800\n")
+    tags = {"title": "Chapter 1", "artist": "Björk", "album": "Homogenic", "year": 1997}
+    position = {"mediatype": 8, "remember_playback_position": 1, "bookmark_time": 1234}
+    add_tracks(fake_ipod, [{**tags, **position, "tracklen": 200_000}], "Books")
+    [before] = snapshot(fake_ipod).tracks.values()
+    Path(make_song(tmp_path, "Chapter 1")).rename(tmp_path / "1.m4b")
+    update_songs(fake_ipod, [str(tmp_path)], TagMapping({"album": "New"}))
+    [after] = snapshot(fake_ipod).tracks.values()
+    assert after == {**before, "album": "New"}
+
+
 def test_second_run_changes_nothing(
     ipod: Path, music: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
