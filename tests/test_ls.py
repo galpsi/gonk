@@ -23,8 +23,29 @@ def test_lists_playlists_and_tracks(fake_ipod: Path, capsys: pytest.CaptureFixtu
         "  日本盤: 2 tracks\n"
         "\n"
         "2 tracks:\n"
-        "  Björk - Homogenic - Jóga\n"
         "  Unknown artist - Unknown album - Untitled\n"
+        "  Björk - Homogenic - Jóga\n"
+    )
+
+
+def test_songs_are_sorted_by_album(fake_ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Albums stay together and in order, even if their songs were added at different times."""
+    dummy = {"artist": "Portishead", "album": "Dummy"}
+    homogenic = {"artist": "Björk", "album": "Homogenic"}
+    tracks = [
+        {**dummy, "title": "Roads", "track_nr": 8},
+        {**homogenic, "title": "Jóga", "track_nr": 2},
+        {**dummy, "title": "Strangers", "track_nr": 3},
+        {**homogenic, "title": "Hunter", "track_nr": 1},
+    ]
+    add_tracks(fake_ipod, tracks, "Favourites")
+    assert main(["ls", str(fake_ipod)]) == 0
+    assert capsys.readouterr().out.endswith(
+        "4 tracks:\n"
+        "  Björk - Homogenic - Hunter\n"
+        "  Björk - Homogenic - Jóga\n"
+        "  Portishead - Dummy - Strangers\n"
+        "  Portishead - Dummy - Roads\n"
     )
 
 

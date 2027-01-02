@@ -21,6 +21,7 @@ from gonk.playlist import (
     read_playlists_called,
 )
 from gonk.remove import Found, Removed, find_songs, remove_songs
+from gonk.songs import album_order
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
 from gonk.update import Updated, update_songs
@@ -42,12 +43,13 @@ class Library:
 def read_library(mountpoint: StrPath) -> Library:
     """Read the library of the iPod mounted at `mountpoint`, without changing the iPod.
 
+    The tracks are sorted by artist and album, because the database has them in no useful order.
     Raises `OperationError` if the folder or libgpod is missing, or the database can't be read.
     """
     _check_mountpoint(mountpoint)
     try:
         with open_ipod(mountpoint) as db:
-            return Library(db.name, db.playlists(), db.tracks())
+            return Library(db.name, db.playlists(), sorted(db.tracks(), key=album_order))
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
