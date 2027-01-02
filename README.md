@@ -125,6 +125,8 @@ uv run gonk restore /media/ipod
 
 Backups are kept in `~/.local/share/gonk/backups`. They hold the database, play counts and on-the-go playlists, but not the music. gonk also makes one before every change, and keeps the newest 20 of these automatic backups for each iPod, plus the oldest. It never deletes those you make with `gonk backup`. Eject the iPod before you unplug it.
 
+Don't change an iPod with gonk while another program, such as gPodder, is syncing it. That program can write back the database it read earlier, and then gonk's changes are lost.
+
 gonk aims to work like foo_dop. [Differences from foo_dop](docs/foo_dop-differences.md) lists where it doesn't.
 
 ## Development
