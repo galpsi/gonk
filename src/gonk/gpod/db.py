@@ -148,11 +148,18 @@ class Database:
         return list(self._tracks_by_address().values())
 
     def tracks_by_id(self) -> dict[int, Track]:
-        """Return every track on the iPod by its `dbid`, which stays the same when it is written."""
-        return {
+        """Return every track on the iPod by its `dbid`, which stays the same when it is written.
+
+        Raises `DatabaseError` if two tracks have the same `dbid`.
+        """
+        tracks_by_address = self._tracks_by_address()
+        tracks_by_id = {
             cast(address, POINTER(Itdb_Track)).contents.dbid: track
-            for address, track in self._tracks_by_address().items()
+            for address, track in tracks_by_address.items()
         }
+        if len(tracks_by_id) != len(tracks_by_address):
+            raise DatabaseError("Two tracks in the iPod database have the same ID")
+        return tracks_by_id
 
     def playlists(self) -> list[Playlist]:
         """Return every playlist, including the master playlist."""

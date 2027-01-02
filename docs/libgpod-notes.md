@@ -78,3 +78,13 @@ gonk can't notice these losses by comparing, because libgpod drops the data when
 |---|---|---|
 | It frees strings with `g_free`. | Allocates them with `g_strdup` ([ADR 0001](adr/0001-ctypes-bindings-for-libgpod.md)) | source |
 | `Itdb_Device` is opaque: `itdb.h` doesn't show its fields. | Asks for the model with `itdb_device_get_ipod_info` | `itdb.h` |
+
+## How gPodder uses it
+gPodder also changes iPods with libgpod, through ctypes. This comes from the source of version 3.11.3, and from comparing a 4th gen before and after a sync that removed 21 podcasts and added 13. Every other track and playlist stayed the same, including their IDs.
+
+| What gPodder does | What it means for gonk |
+|---|---|
+| It opens the database at the start of a sync and writes it at the end, without checking whether it changed in between. | A change that gonk makes during the sync is lost. The README warns about this |
+| It copies new episodes before it writes the database. | If it is interrupted, the files stay on the iPod without being listed. gonk doesn't look for such files yet |
+| It deletes the files of removed episodes before it writes the database. | If it is interrupted, the iPod lists episodes that don't play. gonk deletes files last |
+| It takes a removed episode out of the podcast playlist and the library, but not out of other playlists. | In another playlist, the episode would point at freed memory. `gonk playlist add` leaves podcasts alone |

@@ -1,4 +1,4 @@
-"""Put songs that are already on an iPod in its playlists."""
+"""Show the playlists of an iPod, and put songs that are already on it in them."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -14,7 +14,15 @@ from gonk.types import StrPath
 
 
 class PlaylistError(GonkError):
-    """A playlist couldn't be changed."""
+    """A playlist couldn't be found or changed."""
+
+
+@dataclass(frozen=True)
+class PlaylistContents:
+    """A playlist and its songs, in order."""
+
+    playlist: Playlist
+    songs: list[Track]
 
 
 @dataclass(frozen=True)
@@ -32,6 +40,22 @@ class AddedToPlaylist:
     already_there_count: int
     playlist_files_not_kept: list[str]
     backup: Backup | None
+
+
+def read_playlists_called(mountpoint: StrPath, name: str) -> list[PlaylistContents]:
+    """Return the playlists with this name and their songs, without changing the iPod.
+
+    Raises `PlaylistError` if there are none.
+    """
+    with open_ipod(mountpoint) as db:
+        playlists = _playlists_called(db, name)
+        tracks = db.tracks_by_id()
+    if not playlists:
+        raise PlaylistError(f"The iPod has no playlist called {name}")
+    return [
+        PlaylistContents(playlist, [tracks[track_id] for track_id in playlist.track_ids])
+        for playlist in playlists
+    ]
 
 
 def add_songs_to_playlist(
@@ -80,14 +104,10 @@ def add_songs_to_playlist(
 def _find_playlist(db: Database, name: str) -> Playlist | None:
     """Return the playlist with this name, or None if there is none.
 
-    The library playlist has the iPod's name, so it doesn't count. Raises `PlaylistError` if
-    several playlists have the name, or if songs can't be added to the playlist.
+    Raises `PlaylistError` if several playlists have the name, or if songs can't be added to the
+    playlist.
     """
-    matches = [
-        playlist
-        for playlist in db.playlists()
-        if not playlist.is_master and comparable_text(playlist.name) == comparable_text(name)
-    ]
+    matches = _playlists_called(db, name)
     if not matches:
         return None
     if len(matches) > 1:
@@ -98,6 +118,19 @@ def _find_playlist(db: Database, name: str) -> Playlist | None:
     if playlist.is_podcast:
         raise PlaylistError(f"{playlist.name} is the playlist for podcasts")
     return playlist
+
+
+def _playlists_called(db: Database, name: str) -> list[Playlist]:
+    """Return the playlists with this name. Upper and lower case don't matter.
+
+    The library playlist has the iPod's name, so it doesn't count.
+    """
+    wanted_name = comparable_text(storable_text(name))
+    return [
+        playlist
+        for playlist in db.playlists()
+        if not playlist.is_master and comparable_text(playlist.name) == wanted_name
+    ]
 
 
 def _sort_key(song: Track) -> tuple[str, str, int, int, str]:

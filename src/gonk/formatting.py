@@ -12,11 +12,11 @@ from collections.abc import Iterable
 
 from gonk.add import Added
 from gonk.backup import Backup
-from gonk.gpod import Track
+from gonk.gpod import Playlist, Track
 from gonk.mapping import MappedTrack
 from gonk.matching import Matches
 from gonk.ops import Library
-from gonk.playlist import AddedToPlaylist
+from gonk.playlist import AddedToPlaylist, PlaylistContents
 from gonk.remove import Found, Removed
 from gonk.update import Updated, UpdatedSong
 
@@ -29,8 +29,7 @@ def format_library(library: Library) -> str:
     lines = [printable(library.ipod_name) or "Unnamed iPod", "", "Playlists:"]
     for playlist in library.playlists:
         note = " (whole library)" if playlist.is_master else ""
-        name = printable(playlist.name) or "Unnamed playlist"
-        lines.append(f"  {name}: {_track_count(len(playlist.track_ids))}{note}")
+        lines.append(f"  {_playlist_name_and_size(playlist)}{note}")
 
     lines.append("")
     if not library.tracks:
@@ -103,6 +102,39 @@ def _format_podcasts_found(found: Found) -> list[str]:
     if not found.podcast_count:
         return []
     return [f"Podcasts that match are left alone: {_track_count(found.podcast_count)}"]
+
+
+def format_playlists(library: Library) -> str:
+    """Format the playlists as `gonk playlist ls` lists them, without the library playlist."""
+    lines = [_playlist_line(playlist) for playlist in library.playlists if not playlist.is_master]
+    return "\n".join(lines or ["No playlists"])
+
+
+def format_playlist_songs(playlists: list[PlaylistContents]) -> str:
+    """Format playlists and their songs as `gonk playlist ls` prints them for a name."""
+    lines = []
+    for contents in playlists:
+        lines.append(_playlist_line(contents.playlist))
+        number_width = len(str(len(contents.songs)))
+        for number, song in enumerate(contents.songs, start=1):
+            lines.append(f"  {number:{number_width}}. {_track_name(song)}")
+    return "\n".join(lines)
+
+
+def _playlist_line(playlist: Playlist) -> str:
+    """Format the name and size of a playlist, and its kind if it isn't a normal one."""
+    line = _playlist_name_and_size(playlist)
+    if playlist.is_smart:
+        line += " (smart playlist)"
+    if playlist.is_podcast:
+        line += " (podcasts)"
+    return line
+
+
+def _playlist_name_and_size(playlist: Playlist) -> str:
+    """Format the name of a playlist and its number of tracks."""
+    name = printable(playlist.name) or "Unnamed playlist"
+    return f"{name}: {_track_count(len(playlist.track_ids))}"
 
 
 def format_added_to_playlist(found: Found, result: AddedToPlaylist) -> str:
@@ -301,10 +333,15 @@ def format_backups(backups: list[Backup]) -> str:
 
 def _track_line(track: Track) -> str:
     """Format a track as one line of a list."""
+    return f"  {_track_name(track)}"
+
+
+def _track_name(track: Track) -> str:
+    """Format the artist, album and title of a track."""
     artist = printable(track.artist) or "Unknown artist"
     album = printable(track.album) or "Unknown album"
     title = printable(track.title) or "Untitled"
-    return f"  {artist} - {album} - {title}"
+    return f"{artist} - {album} - {title}"
 
 
 def _track_count(count: int) -> str:

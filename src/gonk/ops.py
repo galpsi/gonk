@@ -14,7 +14,12 @@ from gonk.gpod import Playlist, Track
 from gonk.ipod_copy import open_ipod
 from gonk.ipod_files import read_database_files, replace_database_files
 from gonk.mapping import MappedTrack, TagMapping
-from gonk.playlist import AddedToPlaylist, add_songs_to_playlist
+from gonk.playlist import (
+    AddedToPlaylist,
+    PlaylistContents,
+    add_songs_to_playlist,
+    read_playlists_called,
+)
 from gonk.remove import Found, Removed, find_songs, remove_songs
 from gonk.tags import TagError, read_tags
 from gonk.types import Progress, StrPath
@@ -156,6 +161,18 @@ def remove(mountpoint: StrPath, songs: dict[int, Track], *, dry_run: bool = Fals
     _check_mountpoint(mountpoint)
     try:
         return remove_songs(mountpoint, songs, dry_run=dry_run)
+    except (GonkError, OSError) as error:
+        raise OperationError(str(error)) from error
+
+
+def find_playlists(mountpoint: StrPath, name: str) -> list[PlaylistContents]:
+    """Return the iPod's playlists with this name and their songs, without changing the iPod.
+
+    Raises `OperationError` if there are none, or the database can't be read.
+    """
+    _check_mountpoint(mountpoint)
+    try:
+        return read_playlists_called(mountpoint, name)
     except (GonkError, OSError) as error:
         raise OperationError(str(error)) from error
 
