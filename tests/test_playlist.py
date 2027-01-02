@@ -9,7 +9,7 @@ from helpers import ITUNES, files_in, playlist_file, snapshot
 
 from gonk.cli import main
 from gonk.gpod import Database, DatabaseError
-from gonk.gpod.structs import Itdb_Playlist
+from gonk.gpod.structs import Itdb_Playlist, Itdb_Track
 from gonk.gpod.values import list_addresses
 from gonk.playlist import PlaylistError, add_songs_to_playlist
 from gonk.remove import find_songs
@@ -38,6 +38,15 @@ def create_playlist(mountpoint: Path, name: str, *, is_smart: bool = False) -> N
         db.write()
 
 
+def create_podcast_playlist(mountpoint: Path) -> None:
+    """Create the playlist that programs put podcasts in."""
+    create_playlist(mountpoint, "Podcasts")
+    with Database.open(mountpoint) as db:
+        *_, address = list_addresses(db._open_itdb().contents.playlists)
+        cast(address, POINTER(Itdb_Playlist)).contents.podcastflag = 1
+        db.write()
+
+
 def titles_by_playlist(mountpoint: Path) -> list[tuple[str, list[str]]]:
     """Return the name of each playlist, and the titles in it."""
     with Database.open(mountpoint) as db:
@@ -46,6 +55,75 @@ def titles_by_playlist(mountpoint: Path) -> list[tuple[str, list[str]]]:
             (playlist.name, [tracks[track_id].title for track_id in playlist.track_ids])
             for playlist in db.playlists()
         ]
+
+
+def test_ls(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """It lists every playlist except the library, without changing anything."""
+    create_playlist(ipod, "Top rated", is_smart=True)
+    create_podcast_playlist(ipod)
+    before = files_in(ipod)
+    assert main(["playlist", "ls", str(ipod)]) == 0
+    assert capsys.readouterr().out == (
+        "Favourites: 4 tracks\n"
+        "Top rated: 0 tracks (smart playlist)\n"
+        "Podcasts: 0 tracks (podcasts)\n"
+    )
+    assert files_in(ipod) == before
+
+
+def test_ls_with_a_name(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The songs are listed in the order of the playlist, as often as they are in it."""
+    with Database.open(ipod) as db:
+        favourites = db.playlists()[1]
+        db.add_to_playlist(favourites.playlist_id, [favourites.track_ids[0]] * 6)
+        db.write()
+    assert main(["playlist", "ls", str(ipod), " FAVOURITES "]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Favourites: 10 tracks",
+        "   1. Portishead - Dummy - Roads",
+        "   2. Portishead - Dummy - Strangers",
+        "   3. Björk - Homogenic - Jóga",
+        "   4. Portishead - Show - Episode",
+        *[f"  {number:2}. Portishead - Dummy - Roads" for number in range(5, 11)],
+    ]
+
+
+def test_ls_with_a_name_that_two_playlists_have(
+    ipod: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Both are shown, because nothing is changed."""
+    create_playlist(ipod, "Road trip")
+    create_playlist(ipod, "road trip", is_smart=True)
+    assert main(["playlist", "ls", str(ipod), "Road trip"]) == 0
+    assert capsys.readouterr().out == "Road trip: 0 tracks\nroad trip: 0 tracks (smart playlist)\n"
+
+
+@pytest.mark.parametrize("name", ["Raod trip", "TEST", ""])
+def test_ls_without_a_match(ipod: Path, capsys: pytest.CaptureFixture[str], name: str) -> None:
+    """TEST is the library, which `gonk ls` shows."""
+    assert main(["playlist", "ls", str(ipod), name]) == 1
+    assert f"The iPod has no playlist called {name}" in capsys.readouterr().err
+
+
+def test_ls_with_two_tracks_with_the_same_id(
+    ipod: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It can't tell which song is in the playlist, so it doesn't list the wrong one."""
+    with Database.open(ipod) as db:
+        roads, strangers = [
+            cast(address, POINTER(Itdb_Track)).contents
+            for address in list_addresses(db._open_itdb().contents.tracks)
+        ][:2]
+        strangers.dbid = roads.dbid
+        db.write()
+    assert main(["playlist", "ls", str(ipod), "Favourites"]) == 1
+    assert "Two tracks in the iPod database have the same ID" in capsys.readouterr().err
+
+
+def test_ls_without_playlists(fake_ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """An iPod always has a library, but it may have no other playlists."""
+    assert main(["playlist", "ls", str(fake_ipod)]) == 0
+    assert capsys.readouterr().out == "No playlists\n"
 
 
 def test_new_playlist(ipod: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -131,11 +209,7 @@ def test_smart_playlist(ipod: Path) -> None:
 
 def test_podcast_playlist(ipod: Path) -> None:
     """Songs don't belong there."""
-    create_playlist(ipod, "Podcasts")
-    with Database.open(ipod) as db:
-        *_, address = list_addresses(db._open_itdb().contents.playlists)
-        cast(address, POINTER(Itdb_Playlist)).contents.podcastflag = 1
-        db.write()
+    create_podcast_playlist(ipod)
     assert_refused(ipod, "Podcasts", "is the playlist for podcasts")
 
 

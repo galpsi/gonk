@@ -17,6 +17,8 @@ from gonk.formatting import (
     format_backups,
     format_found,
     format_library,
+    format_playlist_songs,
+    format_playlists,
     format_preview,
     format_removed,
     format_updated,
@@ -29,6 +31,7 @@ from gonk.ops import (
     back_up,
     create_mapping,
     find,
+    find_playlists,
     list_backups,
     preview,
     read_library,
@@ -152,8 +155,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rm_parser.set_defaults(run=_run_rm)
 
-    playlist_parser = commands.add_parser("playlist", help="change an iPod's playlists")
+    playlist_parser = commands.add_parser("playlist", help="show or change an iPod's playlists")
     playlist_commands = playlist_parser.add_subparsers(title="commands", required=True)
+    playlist_ls_parser = playlist_commands.add_parser(
+        "ls",
+        help="list the playlists, or the songs in one",
+        description="List the playlists on an iPod, or the songs in one of them. `gonk ls` lists "
+        "the whole library.",
+    )
+    _add_mountpoint_argument(playlist_ls_parser)
+    playlist_ls_parser.add_argument("name", nargs="?", help="list the songs in this playlist")
+    playlist_ls_parser.set_defaults(run=_run_playlist_ls)
+
     playlist_add_parser = playlist_commands.add_parser(
         "add",
         help="add songs on the iPod to a playlist",
@@ -302,6 +315,15 @@ def _find_wanted_songs(args: argparse.Namespace) -> Found:
     options = {field: getattr(args, field) for field in SEARCH_FIELDS}
     wanted = {field: text for field, text in options.items() if text is not None}
     return find(args.mountpoint, wanted)
+
+
+def _run_playlist_ls(args: argparse.Namespace) -> int:
+    """Run `gonk playlist ls`."""
+    if args.name is None:
+        print(format_playlists(read_library(args.mountpoint)))
+    else:
+        print(format_playlist_songs(find_playlists(args.mountpoint, args.name)))
+    return 0
 
 
 def _run_playlist_add(args: argparse.Namespace) -> int:
