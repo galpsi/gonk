@@ -9,7 +9,7 @@ from gonk.errors import GonkError
 from gonk.gpod import Database, Playlist, PlaylistAddition, Track, TrackChanges
 from gonk.ipod_copy import list_unread_playlists, open_ipod
 from gonk.ipod_files import read_database_files
-from gonk.songs import comparable_text, storable_text
+from gonk.songs import album_order, comparable_text, storable_text
 from gonk.types import StrPath
 
 
@@ -72,7 +72,7 @@ def add_songs_to_playlist(
     with open_ipod(mountpoint) as db:
         playlist = _find_playlist(db, name)
     ids_already_there = playlist.track_ids if playlist else ()
-    sorted_ids = sorted(songs, key=lambda track_id: _sort_key(songs[track_id]))
+    sorted_ids = sorted(songs, key=lambda track_id: album_order(songs[track_id]))
     new_ids = tuple(track_id for track_id in sorted_ids if track_id not in ids_already_there)
 
     def change(db: Database) -> TrackChanges:
@@ -131,14 +131,3 @@ def _playlists_called(db: Database, name: str) -> list[Playlist]:
         for playlist in db.playlists()
         if not playlist.is_master and comparable_text(playlist.name) == wanted_name
     ]
-
-
-def _sort_key(song: Track) -> tuple[str, str, int, int, str]:
-    """Return what songs are sorted by: artist, album, disc and track number, then title."""
-    return (
-        comparable_text(song.artist),
-        comparable_text(song.album),
-        song.disc_number or 1,
-        song.track_number,
-        comparable_text(song.title),
-    )

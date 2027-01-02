@@ -58,6 +58,17 @@ def comparable_text(text: str) -> str:
     return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text.strip()).casefold())
 
 
+def album_order(song: Track) -> tuple[str, str, int, int, str]:
+    """Return what to sort songs by: artist, album, disc and track number, then title."""
+    return (
+        comparable_text(song.artist),
+        comparable_text(song.album),
+        song.disc_number or 1,
+        song.track_number,
+        comparable_text(song.title),
+    )
+
+
 def is_same_length(length_ms: int, other_ms: int) -> bool:
     """Return whether two lengths are close enough for the same song."""
     return abs(length_ms - other_ms) <= SAME_LENGTH_MS
